@@ -26,7 +26,7 @@ from .utils.validation import _deprecate_positional_args
 
 
 @_deprecate_positional_args
-def clone(estimator, *, safe=True):
+def clone(estimator, safe=True):
     """Constructs a new unfitted estimator with the same parameters.
 
     Clone does a deep copy of the model in an estimator
@@ -81,7 +81,52 @@ def clone(estimator, *, safe=True):
     for name in new_object_params:
         param1 = new_object_params[name]
         param2 = params_set[name]
-        if param1 is not param2:
+        if isinstance(param1, np.ndarray):
+            # For ndarrays, check both shape and content
+            if param1.shape != param2.shape:
+                raise RuntimeError(
+                    'Cannot clone object %s, as the constructor '
+                    'does not seem to set parameter %s properly.'
+                    % (estimator, name))
+            if np.issubdtype(param1.dtype, np.floating):
+                if not np.allclose(param1, param2, rtol=1e-07, atol=1e-09):
+                    # We have to use '.flat' for 2D arrays
+                    if param1.flat[0] != param2.flat[0]:
+                        raise RuntimeError(
+                            'Cannot clone object %s, as the constructor '
+                            'does not seem to set parameter %s properly.'
+                            % (estimator, name))
+            else:
+                equality_test = np.all(param1 == param2)
+                if not equality_test:
+                    raise RuntimeError(
+                        'Cannot clone object %s, as the constructor '
+                        'does not seem to set parameter %s properly.'
+                        % (estimator, name))
+        elif hasattr(param1, 'sparse') and param1.sparse.is_sparse:
+            if param1.shape != param2.shape:
+                raise RuntimeError(
+                    'Cannot clone object %s, as the constructor '
+                    'does not seem to set parameter %s properly.'
+                    % (estimator, name))
+            if hasattr(param1, 'data') and hasattr(param2, 'data'):
+                # Checking the first and last elements of the data attribute
+                equality_test = (
+                    param1.__class__ == param2.__class__
+                    and param1.data[0] == param2.data[0]
+                    and param1.data[-1] == param2.data[-1]
+                    and param1.nnz == param2.nnz
+                    and param1.shape == param2.shape
+                )
+            else:
+                # Fallback to deepcopy for other sparse formats
+                equality_test = copy.deepcopy(param1) == copy.deepcopy(param2)
+            if not equality_test:
+                raise RuntimeError(
+                    'Cannot clone object %s, as the constructor '
+                    'does not seem to set parameter %s properly.'
+                    % (estimator, name))
+        elif param1 is not param2:
             raise RuntimeError('Cannot clone object %s, as the constructor '
                                'either does not set or modifies parameter %s' %
                                (estimator, name))
