@@ -575,7 +575,7 @@ class _BaseDiscreteNB(_BaseNB):
             sample_weight = np.atleast_2d(sample_weight)
             Y *= sample_weight.T
 
-        class_prior = self.class_prior
+        class_prior = self.class_weight
 
         # Count raw events from data before updating the class log prior
         # and feature log probas
@@ -628,7 +628,7 @@ class _BaseDiscreteNB(_BaseNB):
             sample_weight = np.atleast_2d(sample_weight)
             Y *= sample_weight.T
 
-        class_prior = self.class_prior
+        class_prior = self.class_weight
 
         # Count raw events from data before updating the class log prior
         # and feature log probas
@@ -687,7 +687,7 @@ class MultinomialNB(_BaseDiscreteNB):
         Whether to learn class prior probabilities or not.
         If false, a uniform prior will be used.
 
-    class_prior : array-like of shape (n_classes,), default=None
+    class_weight : array-like, size=[n_classes,]
         Prior probabilities of the classes. If specified the priors are not
         adjusted according to the data.
 
@@ -740,7 +740,7 @@ class MultinomialNB(_BaseDiscreteNB):
     >>> from sklearn.naive_bayes import MultinomialNB
     >>> clf = MultinomialNB()
     >>> clf.fit(X, y)
-    MultinomialNB()
+    MultinomialNB(alpha=1.0, class_weight=None, fit_prior=True)
     >>> print(clf.predict(X[2:3]))
     [3]
 
@@ -758,10 +758,10 @@ class MultinomialNB(_BaseDiscreteNB):
     """
 
     @_deprecate_positional_args
-    def __init__(self, *, alpha=1.0, fit_prior=True, class_prior=None):
+    def __init__(self, *, alpha=1.0, fit_prior=True, class_weight=None):
         self.alpha = alpha
         self.fit_prior = fit_prior
-        self.class_prior = class_prior
+        self.class_weight = class_weight
 
     def _more_tags(self):
         return {'requires_positive_X': True}
@@ -851,7 +851,7 @@ class ComplementNB(_BaseDiscreteNB):
         as a linear model.
 
         .. deprecated:: 0.24
-            ``coef_`` is deprecated in 0.24 and will be removed in 1.1
+            ``intercept_`` is deprecated in 0.24 and will be removed in 1.1
             (renaming of 0.26).
 
     n_features_ : int
@@ -939,7 +939,7 @@ class BernoulliNB(_BaseDiscreteNB):
         Whether to learn class prior probabilities or not.
         If false, a uniform prior will be used.
 
-    class_prior : array-like of shape (n_classes,), default=None
+    class_weight : array-like, size=[n_classes,]
         Prior probabilities of the classes. If specified the priors are not
         adjusted according to the data.
 
@@ -983,7 +983,7 @@ class BernoulliNB(_BaseDiscreteNB):
     >>> from sklearn.naive_bayes import BernoulliNB
     >>> clf = BernoulliNB()
     >>> clf.fit(X, Y)
-    BernoulliNB()
+    BernoulliNB(alpha=1.0, binarize=0.0, class_weight=None, fit_prior=True)
     >>> print(clf.predict(X[2:3]))
     [3]
 
@@ -1003,11 +1003,11 @@ class BernoulliNB(_BaseDiscreteNB):
 
     @_deprecate_positional_args
     def __init__(self, *, alpha=1.0, binarize=.0, fit_prior=True,
-                 class_prior=None):
+                 class_weight=None):
         self.alpha = alpha
         self.binarize = binarize
         self.fit_prior = fit_prior
-        self.class_prior = class_prior
+        self.class_weight = class_weight
 
     def _check_X(self, X):
         X = super()._check_X(X)
