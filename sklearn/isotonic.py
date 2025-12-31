@@ -170,18 +170,6 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
     X_max_ : float
         Maximum value of input array `X_` for right bound.
 
-    X_thresholds_ : ndarray of shape (n_thresholds,)
-        Unique ascending `X` values used to interpolate
-        the y = f(X) monotonic function.
-
-        .. versionadded:: 0.24
-
-    y_thresholds_ : ndarray of shape (n_thresholds,)
-        De-duplicated `y` values suitable to interpolate the y = f(X)
-        monotonic function.
-
-        .. versionadded:: 0.24
-
     f_ : function
         The stepwise interpolating function that covers the input domain ``X``.
 
@@ -335,7 +323,7 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
         # on the model to make it possible to support model persistence via
         # the pickle module as the object built by scipy.interp1d is not
         # picklable directly.
-        self.X_thresholds_, self.y_thresholds_ = X, y
+        self._necessary_X_, self._necessary_y_ = X, y
 
         # Build the interpolation function
         self._build_f(X, y)
@@ -358,8 +346,8 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
             The transformed data
         """
 
-        if hasattr(self, 'X_thresholds_'):
-            dtype = self.X_thresholds_.dtype
+        if hasattr(self, '_necessary_X_'):
+            dtype = self._necessary_X_.dtype
         else:
             dtype = np.float64
 
@@ -412,8 +400,8 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
         We need to rebuild the interpolation function.
         """
         super().__setstate__(state)
-        if hasattr(self, 'X_thresholds_') and hasattr(self, 'y_thresholds_'):
-            self._build_f(self.X_thresholds_, self.y_thresholds_)
+        if hasattr(self, '_necessary_X_') and hasattr(self, '_necessary_y_'):
+            self._build_f(self._necessary_X_, self._necessary_y_)
 
     def _more_tags(self):
         return {'X_types': ['1darray']}
