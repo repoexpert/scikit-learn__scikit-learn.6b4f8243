@@ -369,8 +369,7 @@ class MultiOutputClassifier(ClassifierMixin, _MultiOutputEstimator):
         self.classes_ = [estimator.classes_ for estimator in self.estimators_]
         return self
 
-    @property
-    def predict_proba(self):
+    def predict_proba(self, X):
         """Probability estimates.
         Returns prediction probabilities for each class of each output.
 
@@ -384,26 +383,16 @@ class MultiOutputClassifier(ClassifierMixin, _MultiOutputEstimator):
 
         Returns
         -------
-        p : array of shape (n_samples, n_classes), or a list of n_outputs \
-            such arrays if n_outputs > 1.
-            The class probabilities of the input samples. The order of the
-            classes corresponds to that in the attribute :term:`classes_`.
-
-            .. versionchanged:: 0.19
-                This function now returns a list of arrays where the length of
-                the list is ``n_outputs``, and each array is (``n_samples``,
-                ``n_classes``) for that particular output.
+        T : (sparse) array-like, shape = (n_samples, n_classes, n_outputs)
+            The class probabilities of the samples for each of the outputs
         """
-        check_is_fitted(self)
-        if not all([hasattr(estimator, "predict_proba")
-                    for estimator in self.estimators_]):
-            raise AttributeError("The base estimator should "
-                                 "implement predict_proba method")
-        return self._predict_proba
+        check_is_fitted(self, 'estimators_')
+        if not hasattr(self.estimator, "predict_proba"):
+            raise ValueError("The base estimator should implement"
+                             "predict_proba method")
 
-    def _predict_proba(self, X):
-        results = [estimator.predict_proba(X) for estimator in
-                   self.estimators_]
+        results = np.dstack([estimator.predict_proba(X) for estimator in
+                            self.estimators_])
         return results
 
     def score(self, X, y):
