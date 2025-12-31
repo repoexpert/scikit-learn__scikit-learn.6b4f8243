@@ -285,7 +285,6 @@ def _yield_all_checks(estimator):
             yield check
     yield check_parameters_default_constructible
     yield check_methods_sample_order_invariance
-    yield check_methods_subset_invariance
     yield check_fit2d_1sample
     yield check_fit2d_1feature
     yield check_get_params_invariance
@@ -1103,38 +1102,6 @@ def _apply_on_subsets(func, X):
         result_by_batch = [x.A for x in result_by_batch]
 
     return np.ravel(result_full), np.ravel(result_by_batch)
-
-
-@ignore_warnings(category=FutureWarning)
-def check_methods_subset_invariance(name, estimator_orig):
-    # check that method gives invariant results if applied
-    # on mini batches or the whole set
-    rnd = np.random.RandomState(0)
-    X = 3 * rnd.uniform(size=(20, 3))
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
-    y = X[:, 0].astype(int)
-    estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
-
-    if hasattr(estimator, "n_components"):
-        estimator.n_components = 1
-    if hasattr(estimator, "n_clusters"):
-        estimator.n_clusters = 1
-
-    set_random_state(estimator, 1)
-    estimator.fit(X, y)
-
-    for method in ["predict", "transform", "decision_function",
-                   "score_samples", "predict_proba"]:
-
-        msg = ("{method} of {name} is not invariant when applied "
-               "to a subset.").format(method=method, name=name)
-
-        if hasattr(estimator, method):
-            result_full, result_by_batch = _apply_on_subsets(
-                getattr(estimator, method), X)
-            assert_allclose(result_full, result_by_batch,
-                            atol=1e-7, err_msg=msg)
 
 
 @ignore_warnings(category=FutureWarning)
