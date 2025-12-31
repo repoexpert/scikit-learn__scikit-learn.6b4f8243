@@ -155,7 +155,7 @@ class _MultiOutputEstimator(MetaEstimatorMixin,
 
         if not hasattr(self.estimator, "fit"):
             raise ValueError("The base estimator should implement"
-                             " a fit method")
+                             "  a fit method")
 
         X, y = self._validate_data(X, y,
                                    force_all_finite=False,
@@ -199,8 +199,7 @@ class _MultiOutputEstimator(MetaEstimatorMixin,
         """
         check_is_fitted(self)
         if not hasattr(self.estimator, "predict"):
-            raise ValueError("The base estimator should implement"
-                             " a predict method")
+            raise ValueError("The base estimator should implement a predict method")
 
         X = check_array(X, force_all_finite=False, accept_sparse=True)
 
@@ -374,9 +373,6 @@ class MultiOutputClassifier(ClassifierMixin, _MultiOutputEstimator):
         """Probability estimates.
         Returns prediction probabilities for each class of each output.
 
-        This method will raise a ``ValueError`` if any of the
-        estimators do not have ``predict_proba``.
-
         Parameters
         ----------
         X : array-like of shape (n_samples, n_features)
@@ -395,10 +391,9 @@ class MultiOutputClassifier(ClassifierMixin, _MultiOutputEstimator):
                 ``n_classes``) for that particular output.
         """
         check_is_fitted(self)
-        if not all([hasattr(estimator, "predict_proba")
-                    for estimator in self.estimators_]):
-            raise AttributeError("The base estimator should "
-                                 "implement predict_proba method")
+        if not hasattr(self.estimator, "predict_proba"):
+            raise ValueError("The base estimator should implement"
+                             " predict_proba method")
         return self._predict_proba
 
     def _predict_proba(self, X):
@@ -407,7 +402,7 @@ class MultiOutputClassifier(ClassifierMixin, _MultiOutputEstimator):
         return results
 
     def score(self, X, y):
-        """Returns the mean accuracy on the given test data and labels.
+        """"Returns the mean accuracy on the given test data and labels.
 
         Parameters
         ----------
