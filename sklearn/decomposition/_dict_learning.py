@@ -1632,7 +1632,7 @@ class MiniBatchDictionaryLearning(_BaseSparseCoding, BaseEstimator):
         X = self._validate_data(X, reset=(iter_offset == 0))
         U, (A, B) = dict_learning_online(
             X, self.n_components, alpha=self.alpha,
-            n_iter=1, method=self.fit_algorithm,
+            n_iter=self.n_iter, method=self.fit_algorithm,
             method_max_iter=self.transform_max_iter,
             n_jobs=self.n_jobs, dict_init=dict_init,
             batch_size=len(X), shuffle=False,
@@ -1646,5 +1646,5 @@ class MiniBatchDictionaryLearning(_BaseSparseCoding, BaseEstimator):
         # Keep track of the state of the algorithm to be able to do
         # some online fitting (partial_fit)
         self.inner_stats_ = (A, B)
-        self.iter_offset_ = iter_offset + 1
+        self.iter_offset_ = iter_offset + self.n_iter
         return self
