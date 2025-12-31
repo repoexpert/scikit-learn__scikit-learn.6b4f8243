@@ -712,7 +712,7 @@ def _score(estimator, X_test, y_test, scorer, error_score="raise"):
 @_deprecate_positional_args
 def cross_val_predict(estimator, X, y=None, *, groups=None, cv=None,
                       n_jobs=None, verbose=0, fit_params=None,
-                      pre_dispatch='2*n_jobs', method='predict'):
+                      pre_dispatch='2*n_jobs'):
     """Generate cross-validated estimates for each input data point
 
     The data is split according to the cv parameter. Each sample belongs
@@ -793,22 +793,10 @@ def cross_val_predict(estimator, X, y=None, *, groups=None, cv=None,
             - A str, giving an expression as a function of n_jobs,
               as in '2*n_jobs'
 
-    method : {'predict', 'predict_proba', 'predict_log_proba', \
-              'decision_function'}, default='predict'
-        The method to be invoked by `estimator`.
-
     Returns
     -------
     predictions : ndarray
-        This is the result of calling `method`. Shape:
-
-            - When `method` is 'predict' and in special case where `method` is
-              'decision_function' and the target is binary: (n_samples,)
-            - When `method` is one of {'predict_proba', 'predict_log_proba',
-              'decision_function'} (unless special case above):
-              (n_samples, n_classes)
-            - If `estimator` is :term:`multioutput`, an extra dimension
-              'n_outputs' is added to the end of each shape above.
+        This is the result of calling 'predict'.
 
     See Also
     --------
@@ -844,27 +832,12 @@ def cross_val_predict(estimator, X, y=None, *, groups=None, cv=None,
     if not _check_is_permutation(test_indices, _num_samples(X)):
         raise ValueError('cross_val_predict only works for partitions')
 
-    # If classification methods produce multiple columns of output,
-    # we need to manually encode classes to ensure consistent column ordering.
-    encode = method in ['decision_function', 'predict_proba',
-                        'predict_log_proba'] and y is not None
-    if encode:
-        y = np.asarray(y)
-        if y.ndim == 1:
-            le = LabelEncoder()
-            y = le.fit_transform(y)
-        elif y.ndim == 2:
-            y_enc = np.zeros_like(y, dtype=int)
-            for i_label in range(y.shape[1]):
-                y_enc[:, i_label] = LabelEncoder().fit_transform(y[:, i_label])
-            y = y_enc
-
     # We clone the estimator to make sure that all the folds are
     # independent, and that it is pickle-able.
     parallel = Parallel(n_jobs=n_jobs, verbose=verbose,
                         pre_dispatch=pre_dispatch)
     predictions = parallel(delayed(_fit_and_predict)(
-        clone(estimator), X, y, train, test, verbose, fit_params, method)
+        clone(estimator), X, y, train, test, verbose, fit_params)
         for train, test in splits)
 
     inv_test_indices = np.empty(len(test_indices), dtype=int)
@@ -872,17 +845,6 @@ def cross_val_predict(estimator, X, y=None, *, groups=None, cv=None,
 
     if sp.issparse(predictions[0]):
         predictions = sp.vstack(predictions, format=predictions[0].format)
-    elif encode and isinstance(predictions[0], list):
-        # `predictions` is a list of method outputs from each fold.
-        # If each of those is also a list, then treat this as a
-        # multioutput-multiclass task. We need to separately concatenate
-        # the method outputs for each label into an `n_labels` long list.
-        n_labels = y.shape[1]
-        concat_pred = []
-        for i_label in range(n_labels):
-            label_preds = np.concatenate([p[i_label] for p in predictions])
-            concat_pred.append(label_preds)
-        predictions = concat_pred
     else:
         predictions = np.concatenate(predictions)
 
@@ -892,8 +854,7 @@ def cross_val_predict(estimator, X, y=None, *, groups=None, cv=None,
         return predictions[inv_test_indices]
 
 
-def _fit_and_predict(estimator, X, y, train, test, verbose, fit_params,
-                     method):
+def _fit_and_predict(estimator, X, y, train, test, verbose, fit_params):
     """Fit estimator and predict values for a given dataset split.
 
     Read more in the :ref:`User Guide <cross_validation>`.
@@ -925,13 +886,10 @@ def _fit_and_predict(estimator, X, y, train, test, verbose, fit_params,
     fit_params : dict or None
         Parameters that will be passed to ``estimator.fit``.
 
-    method : str
-        Invokes the passed method name of the passed estimator.
-
     Returns
     -------
     predictions : sequence
-        Result of calling 'estimator.method'
+        Result of calling 'estimator.predict'
     """
     # Adjust length of sample weights
     fit_params = fit_params if fit_params is not None else {}
@@ -944,23 +902,7 @@ def _fit_and_predict(estimator, X, y, train, test, verbose, fit_params,
         estimator.fit(X_train, **fit_params)
     else:
         estimator.fit(X_train, y_train, **fit_params)
-    func = getattr(estimator, method)
-    predictions = func(X_test)
-
-    encode = method in ['decision_function', 'predict_proba',
-                        'predict_log_proba'] and y is not None
-
-    if encode:
-        if isinstance(predictions, list):
-            predictions = [_enforce_prediction_order(
-                estimator.classes_[i_label], predictions[i_label],
-                n_classes=len(set(y[:, i_label])), method=method)
-                for i_label in range(len(predictions))]
-        else:
-            # A 2D y array should be a binary label indicator matrix
-            n_classes = len(set(y)) if y.ndim == 1 else y.shape[1]
-            predictions = _enforce_prediction_order(
-                estimator.classes_, predictions, n_classes, method)
+    predictions = estimator.predict(X_test)
     return predictions
 
 
