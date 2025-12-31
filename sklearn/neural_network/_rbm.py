@@ -383,7 +383,7 @@ class BernoulliRBM(TransformerMixin, BaseEstimator):
 
     def _more_tags(self):
         return {
-            '_xfail_checks': {
+            '_xfail_test': {
                 'check_methods_subset_invariance':
                 'fails for the decision_function method',
                 'check_methods_sample_order_invariance':

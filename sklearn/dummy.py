@@ -349,7 +349,7 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
     def _more_tags(self):
         return {
             'poor_score': True, 'no_validation': True,
-            '_xfail_checks': {
+            '_xfail_test': {
                 'check_methods_subset_invariance':
                 'fails for the predict method',
                 'check_methods_sample_order_invariance':
