@@ -10,7 +10,6 @@ import scipy.sparse as sp
 from .base import BaseEstimator, ClassifierMixin, RegressorMixin
 from .base import MultiOutputMixin
 from .utils import check_random_state
-from .utils.validation import _num_samples
 from .utils.validation import check_array
 from .utils.validation import check_consistent_length
 from .utils.validation import check_is_fitted, _check_sample_weight
@@ -106,8 +105,9 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
 
         Parameters
         ----------
-        X : array-like of shape (n_samples, n_features)
-            Training data.
+        X : {array-like, sparse matrix}, shape = [n_samples, n_features]
+            Training vectors, where n_samples is the number of samples
+            and n_features is the number of features.
 
         y : array-like of shape (n_samples,) or (n_samples, n_outputs)
             Target values.
@@ -191,8 +191,9 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
 
         Parameters
         ----------
-        X : array-like of shape (n_samples, n_features)
-            Test data.
+        X : {array-like, sparse matrix}, shape = [n_samples, n_features]
+            Input vectors, where n_samples is the number of samples
+            and n_features is the number of features.
 
         Returns
         -------
@@ -201,9 +202,11 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
         """
         check_is_fitted(self)
 
+        X = check_array(X, accept_sparse=['csr', 'csc', 'coo'],
+                        force_all_finite=False)
         # numpy random_state expects Python int and not long as size argument
         # under Windows
-        n_samples = _num_samples(X)
+        n_samples = int(X.shape[0])
         rs = check_random_state(self.random_state)
 
         n_classes_ = self.n_classes_
@@ -267,8 +270,9 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
 
         Parameters
         ----------
-        X : array-like of shape (n_samples, n_features)
-            Test data.
+        X : {array-like, sparse matrix}, shape = [n_samples, n_features]
+            Input vectors, where n_samples is the number of samples
+            and n_features is the number of features.
 
         Returns
         -------
@@ -279,9 +283,11 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
         """
         check_is_fitted(self)
 
+        X = check_array(X, accept_sparse=['csr', 'csc', 'coo'],
+                        force_all_finite=False)
         # numpy random_state expects Python int and not long as size argument
         # under Windows
-        n_samples = _num_samples(X)
+        n_samples = int(X.shape[0])
         rs = check_random_state(self.random_state)
 
         n_classes_ = self.n_classes_
@@ -330,8 +336,9 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
 
         Parameters
         ----------
-        X : {array-like, object with finite length or shape}
-            Training data, requires length = n_samples
+        X : {array-like, sparse matrix}, shape = [n_samples, n_features]
+            Input vectors, where n_samples is the number of samples
+            and n_features is the number of features.
 
         Returns
         -------
@@ -455,8 +462,9 @@ class DummyRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
 
         Parameters
         ----------
-        X : array-like of shape (n_samples, n_features)
-            Training data.
+        X : {array-like, sparse matrix}, shape = [n_samples, n_features]
+            Training vectors, where n_samples is the number of samples
+            and n_features is the number of features.
 
         y : array-like of shape (n_samples,) or (n_samples, n_outputs)
             Target values.
@@ -468,6 +476,9 @@ class DummyRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         -------
         self : object
         """
+        X = check_array(X, accept_sparse=['csr', 'csc', 'coo'],
+                        force_all_finite=False)
+
         allowed_strategies = ("mean", "median", "quantile", "constant")
         if self.strategy not in allowed_strategies:
             raise ValueError("Unknown strategy type: %s, expected one of %s."
@@ -536,8 +547,9 @@ class DummyRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
 
         Parameters
         ----------
-        X : array-like of shape (n_samples, n_features)
-            Test data.
+        X : {array-like, sparse matrix}, shape = [n_samples, n_features]
+            Input vectors, where n_samples is the number of samples
+            and n_features is the number of features.
 
         return_std : bool, default=False
             Whether to return the standard deviation of posterior prediction.
@@ -554,7 +566,9 @@ class DummyRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             Standard deviation of predictive distribution of query points.
         """
         check_is_fitted(self)
-        n_samples = _num_samples(X)
+        X = check_array(X, accept_sparse=['csr', 'csc', 'coo'],
+                        force_all_finite=False)
+        n_samples = X.shape[0]
 
         y = np.full((n_samples, self.n_outputs_), self.constant_,
                     dtype=np.array(self.constant_).dtype)
