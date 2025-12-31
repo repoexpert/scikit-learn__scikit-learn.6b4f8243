@@ -1011,7 +1011,7 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
                  lowercase=True, preprocessor=None, tokenizer=None,
                  stop_words=None, token_pattern=r"(?u)\b\w\w+\b",
                  ngram_range=(1, 1), analyzer='word',
-                 max_df=1.0, min_df=1, max_features=None,
+                 max_df=1.0, min_df=2, max_features=None,
                  vocabulary=None, binary=False, dtype=np.int64):
         self.input = input
         self.encoding = encoding
@@ -1733,7 +1733,7 @@ class TfidfVectorizer(CountVectorizer):
                  decode_error='strict', strip_accents=None, lowercase=True,
                  preprocessor=None, tokenizer=None, analyzer='word',
                  stop_words=None, token_pattern=r"(?u)\b\w\w+\b",
-                 ngram_range=(1, 1), max_df=1.0, min_df=1,
+                 ngram_range=(1, 1), max_df=1.0, min_df=2,
                  max_features=None, vocabulary=None, binary=False,
                  dtype=np.float64, norm='l2', use_idf=True, smooth_idf=True,
                  sublinear_tf=False):
