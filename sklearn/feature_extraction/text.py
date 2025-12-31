@@ -1048,10 +1048,9 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
         map_index = np.empty(len(sorted_features), dtype=X.indices.dtype)
         for new_val, (term, old_val) in enumerate(sorted_features):
             vocabulary[term] = new_val
-            map_index[old_val] = new_val
+            map_index[new_val] = old_val
 
-        X.indices = map_index.take(X.indices, mode='clip')
-        return X
+        return X[:, map_index]
 
     def _limit_features(self, X, vocabulary, high=None, low=None,
                         limit=None):
@@ -1105,26 +1104,16 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
             vocabulary.default_factory = vocabulary.__len__
 
         analyze = self.build_analyzer()
-        j_indices = []
-        indptr = []
-
-        values = _make_int_array()
+        j_indices = _make_int_array()
+        indptr = _make_int_array()
         indptr.append(0)
         for doc in raw_documents:
-            feature_counter = {}
             for feature in analyze(doc):
                 try:
-                    feature_idx = vocabulary[feature]
-                    if feature_idx not in feature_counter:
-                        feature_counter[feature_idx] = 1
-                    else:
-                        feature_counter[feature_idx] += 1
+                    j_indices.append(vocabulary[feature])
                 except KeyError:
                     # Ignore out-of-vocabulary items for fixed_vocab=True
                     continue
-
-            j_indices.extend(feature_counter.keys())
-            values.extend(feature_counter.values())
             indptr.append(len(j_indices))
 
         if not fixed_vocab:
@@ -1134,24 +1123,14 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
                 raise ValueError("empty vocabulary; perhaps the documents only"
                                  " contain stop words")
 
-        if indptr[-1] > np.iinfo(np.int32).max:  # = 2**31 - 1
-            if _IS_32BIT:
-                raise ValueError(('sparse CSR array has {} non-zero '
-                                  'elements and requires 64 bit indexing, '
-                                  'which is unsupported with 32 bit Python.')
-                                 .format(indptr[-1]))
-            indices_dtype = np.int64
-
-        else:
-            indices_dtype = np.int32
-        j_indices = np.asarray(j_indices, dtype=indices_dtype)
-        indptr = np.asarray(indptr, dtype=indices_dtype)
-        values = np.frombuffer(values, dtype=np.intc)
+        j_indices = np.frombuffer(j_indices, dtype=np.intc)
+        indptr = np.frombuffer(indptr, dtype=np.intc)
+        values = np.ones(len(j_indices))
 
         X = sp.csr_matrix((values, j_indices, indptr),
                           shape=(len(indptr) - 1, len(vocabulary)),
                           dtype=self.dtype)
-        X.sort_indices()
+        X.sum_duplicates()
         return vocabulary, X
 
     def fit(self, raw_documents, y=None):
