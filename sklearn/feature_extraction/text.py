@@ -1485,11 +1485,7 @@ class TfidfTransformer(TransformerMixin, BaseEstimator):
             X.data += 1
 
         if self.use_idf:
-            # idf_ being a property, the automatic attributes detection
-            # does not work as usual and we need to specify the attribute
-            # name:
-            check_is_fitted(self, attributes=["idf_"],
-                            msg='idf vector is not fitted')
+            check_is_fitted(self, msg='idf vector is not fitted')
 
             expected_n_features = self._idf_diag.shape[0]
             if n_features != expected_n_features:
@@ -1869,7 +1865,7 @@ class TfidfVectorizer(CountVectorizer):
         X : sparse matrix of (n_samples, n_features)
             Tf-idf-weighted document-term matrix.
         """
-        check_is_fitted(self, msg='The TF-IDF vectorizer is not fitted')
+        check_is_fitted(self, msg='The tfidf vector is not fitted')
 
         X = super().transform(raw_documents)
         return self._tfidf.transform(X, copy=False)
