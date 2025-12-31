@@ -657,11 +657,7 @@ def _get_transformer_list(estimators):
     return transformer_list
 
 
-def make_column_transformer(*transformers,
-                            remainder='drop',
-                            sparse_threshold=0.3,
-                            n_jobs=None,
-                            verbose=False):
+def make_column_transformer(*transformers, **kwargs):
     """Construct a ColumnTransformer from the given transformers.
 
     This is a shorthand for the ColumnTransformer constructor; it does not
@@ -703,17 +699,9 @@ def make_column_transformer(*transformers,
         the transformers.
         By setting ``remainder`` to be an estimator, the remaining
         non-specified columns will use the ``remainder`` estimator. The
-        estimator must support :term:`fit` and :term:`transform`.
+        estimator must support `fit` and `transform`.
 
-    sparse_threshold : float, default=0.3
-        If the transformed output consists of a mix of sparse and dense data,
-        it will be stacked as a sparse matrix if the density is lower than this
-        value. Use ``sparse_threshold=0`` to always return dense.
-        When the transformed output consists of all sparse or all dense data,
-        the stacked result will be sparse or dense, respectively, and this
-        keyword will be ignored.
-
-    n_jobs : int, default=None
+    n_jobs : int or None, optional (default=None)
         Number of jobs to run in parallel.
         ``None`` means 1 unless in a :obj:`joblib.parallel_backend` context.
         ``-1`` means using all processors. See :term:`Glossary <n_jobs>`
@@ -746,13 +734,14 @@ def make_column_transformer(*transformers,
                                      ['categorical_column'])])
 
     """
-    # transformer_weights keyword is not passed through because the user
-    # would need to know the automatically generated names of the transformers
+    n_jobs = kwargs.pop('n_jobs', None)
+    remainder = kwargs.pop('remainder', 'drop')
+    if kwargs:
+        raise TypeError('Unknown keyword arguments: "{}"'
+                        .format(list(kwargs.keys())[0]))
     transformer_list = _get_transformer_list(transformers)
     return ColumnTransformer(transformer_list, n_jobs=n_jobs,
-                             remainder=remainder,
-                             sparse_threshold=sparse_threshold,
-                             verbose=verbose)
+                             remainder=remainder)
 
 
 class make_column_selector:
