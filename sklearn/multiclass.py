@@ -49,8 +49,9 @@ from .utils import check_random_state
 from .utils.deprecation import deprecated
 from .utils._tags import _safe_tags
 from .utils.validation import _num_samples
+from .utils.validation import check_consistent_length
 from .utils.validation import check_is_fitted
-from .utils.validation import check_X_y, check_array
+from .utils.validation import check_array
 from .utils.validation import _deprecate_positional_args
 from .utils.multiclass import (_check_partial_fit_first_call,
                                check_classification_targets,
@@ -629,8 +630,8 @@ class OneVsOneClassifier(MetaEstimatorMixin, ClassifierMixin, BaseEstimator):
         -------
         self
         """
-        X, y = self._validate_data(X, y, accept_sparse=['csr', 'csc'],
-                                   force_all_finite=False)
+        y = np.asarray(y)
+        check_consistent_length(X, y)
         check_classification_targets(y)
 
         self.classes_ = np.unique(y)
@@ -689,8 +690,8 @@ class OneVsOneClassifier(MetaEstimatorMixin, ClassifierMixin, BaseEstimator):
                              "must be subset of {1}".format(np.unique(y),
                                                             self.classes_))
 
-        X, y = check_X_y(X, y, accept_sparse=['csr', 'csc'],
-                         force_all_finite=False)
+        y = np.asarray(y)
+        check_consistent_length(X, y)
         check_classification_targets(y)
         combinations = itertools.combinations(range(self.n_classes_), 2)
         self.estimators_ = Parallel(
