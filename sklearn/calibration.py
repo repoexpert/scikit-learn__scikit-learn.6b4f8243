@@ -272,7 +272,7 @@ class CalibratedClassifierCV(ClassifierMixin,
         else:
             X, y = self._validate_data(
                 X, y, accept_sparse=['csc', 'csr', 'coo'],
-                force_all_finite=False, allow_nd=True
+                force_all_finite=False
             )
             # Set `classes_` using all `y`
             label_encoder_ = LabelEncoder().fit(y)
