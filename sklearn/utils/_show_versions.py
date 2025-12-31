@@ -50,7 +50,6 @@ def _get_deps_info():
         "Cython",
         "pandas",
         "matplotlib",
-        "joblib",
         "threadpoolctl"
     ]
 
