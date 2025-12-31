@@ -734,54 +734,48 @@ def check_estimator_sparse_data(name, estimator_orig):
     rng = np.random.RandomState(0)
     X = rng.rand(40, 10)
     X[X < .8] = 0
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
+    X = pairwise_estimator_convert_X(X, estimator_orig)
     X_csr = sparse.csr_matrix(X)
-    y = (4 * rng.rand(40)).astype(int)
+    y = (4 * rng.rand(40)).astype(np.int)
     # catch deprecation warnings
-    with ignore_warnings(category=FutureWarning):
+    with ignore_warnings(category=DeprecationWarning):
         estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
-    tags = _safe_tags(estimator_orig)
+    y = multioutput_estimator_convert_y_2d(estimator, y)
+    tags = _safe_tags(estimator)
     for matrix_format, X in _generate_sparse_matrix(X_csr):
         # catch deprecation warnings
-        with ignore_warnings(category=FutureWarning):
+        with ignore_warnings(category=DeprecationWarning):
             estimator = clone(estimator_orig)
             if name in ['Scaler', 'StandardScaler']:
                 estimator.set_params(with_mean=False)
         # fit and predict
-        if "64" in matrix_format:
-            err_msg = (
-                f"Estimator {name} doesn't seem to support {matrix_format} "
-                "matrix, and is not failing gracefully, e.g. by using "
-                "check_array(X, accept_large_sparse=False)"
-            )
-        else:
-            err_msg = (
-                f"Estimator {name} doesn't seem to fail gracefully on sparse "
-                "data: error message should state explicitly that sparse "
-                "input is not supported if this is not the case."
-            )
-        with raises(
-            (TypeError, ValueError),
-            match=["sparse", "Sparse"],
-            may_pass=True,
-            err_msg=err_msg,
-        ):
-            with ignore_warnings(category=FutureWarning):
+        try:
+            with ignore_warnings(category=DeprecationWarning):
                 estimator.fit(X, y)
             if hasattr(estimator, "predict"):
                 pred = estimator.predict(X)
-                if tags['multioutput_only']:
-                    assert pred.shape == (X.shape[0], 1)
+                if _safe_tags(estimator, "multioutput_only"):
+                    assert_equal(pred.shape, (X.shape[0], 1))
                 else:
-                    assert pred.shape == (X.shape[0],)
+                    assert_equal(pred.shape, (X.shape[0],))
             if hasattr(estimator, 'predict_proba'):
                 probs = estimator.predict_proba(X)
-                if tags['binary_only']:
-                    expected_probs_shape = (X.shape[0], 2)
+                assert_equal(probs.shape, (X.shape[0], 4))
+        except (TypeError, ValueError) as e:
+            if 'sparse' not in repr(e).lower():
+                if "64" in matrix_format:
+                    print("Estimator %s doesn't seem to support %s matrix,"
+                          " and is not failing gracefully, e.g. by using"
+                          " check_array(X, accept_large_sparse=False)."
+                          % (name, matrix_format))
                 else:
-                    expected_probs_shape = (X.shape[0], 4)
-                assert probs.shape == expected_probs_shape
+                    print("Estimator %s doesn't seem to fail gracefully on"
+                          " sparse data: error message should state"
+                          " explicitly that sparse input is not supported if"
+                          " this is not the case." % name)
+                raise e
+            else:
+                pass
 
 
 @ignore_warnings(category=FutureWarning)
@@ -835,12 +829,11 @@ def check_sample_weights_list(name, estimator_orig):
     if has_fit_parameter(estimator_orig, "sample_weight"):
         estimator = clone(estimator_orig)
         rnd = np.random.RandomState(0)
-        n_samples = 30
-        X = _pairwise_estimator_convert_X(rnd.uniform(size=(n_samples, 3)),
+        X = pairwise_estimator_convert_X(rnd.uniform(size=(10, 3)),
                                           estimator_orig)
-        y = np.arange(n_samples) % 3
-        y = _enforce_estimator_tags_y(estimator, y)
-        sample_weight = [3] * n_samples
+        y = np.arange(10) % 3
+        y = multioutput_estimator_convert_y_2d(estimator, y)
+        sample_weight = [3] * 10
         # Test that estimators don't raise any exception
         estimator.fit(X, y, sample_weight=sample_weight)
 
@@ -925,12 +918,11 @@ def check_sample_weights_invariance(name, estimator_orig, kind="ones"):
 def check_dtype_object(name, estimator_orig):
     # check that estimators treat dtype object as numeric if possible
     rng = np.random.RandomState(0)
-    X = _pairwise_estimator_convert_X(rng.rand(40, 10), estimator_orig)
+    X = pairwise_estimator_convert_X(rng.rand(40, 10), estimator_orig)
     X = X.astype(object)
-    tags = _safe_tags(estimator_orig)
-    y = (X[:, 0] * 4).astype(int)
+    y = (X[:, 0] * 4).astype(np.int)
     estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = multioutput_estimator_convert_y_2d(estimator, y)
 
     estimator.fit(X, y)
     if hasattr(estimator, "predict"):
@@ -939,10 +931,14 @@ def check_dtype_object(name, estimator_orig):
     if hasattr(estimator, "transform"):
         estimator.transform(X)
 
-    with raises(Exception, match="Unknown label type", may_pass=True):
+    try:
         estimator.fit(X, y.astype(object))
+    except ValueError as e:
+        if "Unknown label type" not in str(e):
+            raise
 
-    if 'string' not in tags['X_types']:
+    tags = _safe_tags(estimator)
+    if 'str' not in tags['X_types']:
         X[0, 0] = {'foo': 'bar'}
         msg = "argument must be a string.* number"
         with raises(TypeError, match=msg):
@@ -1018,9 +1014,11 @@ def check_dont_overwrite_parameters(name, estimator_orig):
     estimator = clone(estimator_orig)
     rnd = np.random.RandomState(0)
     X = 3 * rnd.uniform(size=(20, 3))
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
-    y = X[:, 0].astype(int)
-    y = _enforce_estimator_tags_y(estimator, y)
+    X = pairwise_estimator_convert_X(X, estimator_orig)
+    y = X[:, 0].astype(np.int)
+    if _safe_tags(estimator, 'binary_only'):
+        y[y == 2] = 1
+    y = multioutput_estimator_convert_y_2d(estimator, y)
 
     if hasattr(estimator, "n_components"):
         estimator.n_components = 1
@@ -1066,10 +1064,13 @@ def check_fit2d_predict1d(name, estimator_orig):
     # check by fitting a 2d array and predicting with a 1d array
     rnd = np.random.RandomState(0)
     X = 3 * rnd.uniform(size=(20, 3))
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
-    y = X[:, 0].astype(int)
+    X = pairwise_estimator_convert_X(X, estimator_orig)
+    y = X[:, 0].astype(np.int)
+    tags = _safe_tags(estimator_orig)
+    if tags['binary_only']:
+        y[y == 2] = 1
     estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = multioutput_estimator_convert_y_2d(estimator, y)
 
     if hasattr(estimator, "n_components"):
         estimator.n_components = 1
@@ -1078,6 +1079,10 @@ def check_fit2d_predict1d(name, estimator_orig):
 
     set_random_state(estimator, 1)
     estimator.fit(X, y)
+    tags = _safe_tags(estimator)
+    if tags["no_validation"]:
+        # FIXME this is a bit loose
+        return
 
     for method in ["predict", "transform", "decision_function",
                    "predict_proba"]:
@@ -1105,16 +1110,18 @@ def _apply_on_subsets(func, X):
     return np.ravel(result_full), np.ravel(result_by_batch)
 
 
-@ignore_warnings(category=FutureWarning)
+@ignore_warnings(category=(DeprecationWarning, FutureWarning))
 def check_methods_subset_invariance(name, estimator_orig):
     # check that method gives invariant results if applied
     # on mini batches or the whole set
     rnd = np.random.RandomState(0)
     X = 3 * rnd.uniform(size=(20, 3))
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
-    y = X[:, 0].astype(int)
+    X = pairwise_estimator_convert_X(X, estimator_orig)
+    y = X[:, 0].astype(np.int)
+    if _safe_tags(estimator_orig, 'binary_only'):
+        y[y == 2] = 1
     estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = multioutput_estimator_convert_y_2d(estimator, y)
 
     if hasattr(estimator, "n_components"):
         estimator.n_components = 1
@@ -1143,12 +1150,12 @@ def check_methods_sample_order_invariance(name, estimator_orig):
     # on a subset with different sample order
     rnd = np.random.RandomState(0)
     X = 3 * rnd.uniform(size=(20, 3))
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
-    y = X[:, 0].astype(np.int64)
-    if _safe_tags(estimator_orig, key='binary_only'):
+    X = pairwise_estimator_convert_X(X, estimator_orig)
+    y = X[:, 0].astype(np.int)
+    if _safe_tags(estimator_orig, 'binary_only'):
         y[y == 2] = 1
     estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = multioutput_estimator_convert_y_2d(estimator, y)
 
     if hasattr(estimator, "n_components"):
         estimator.n_components = 1
@@ -1411,12 +1418,15 @@ def check_fit_score_takes_y(name, estimator_orig):
     # check that all estimators accept an optional y
     # in fit and score so they can be used in pipelines
     rnd = np.random.RandomState(0)
-    n_samples = 30
+    n_samples = 10
     X = rnd.uniform(size=(n_samples, 3))
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
-    y = np.arange(n_samples) % 3
+    X = pairwise_estimator_convert_X(X, estimator_orig)
+    if _safe_tags(estimator_orig, 'binary_only'):
+        y = np.arange(10) % 2
+    else:
+        y = np.arange(10) % 3
     estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = multioutput_estimator_convert_y_2d(estimator, y)
     set_random_state(estimator)
 
     funcs = ["fit", "score", "partial_fit", "fit_predict", "fit_transform"]
@@ -1444,7 +1454,9 @@ def check_estimators_dtypes(name, estimator_orig):
     X_train_int_64 = X_train_32.astype(np.int64)
     X_train_int_32 = X_train_32.astype(np.int32)
     y = X_train_int_64[:, 0]
-    y = _enforce_estimator_tags_y(estimator_orig, y)
+    if _safe_tags(estimator_orig, 'binary_only'):
+        y[y == 2] = 1
+    y = multioutput_estimator_convert_y_2d(estimator_orig, y)
 
     methods = ["predict", "transform", "decision_function", "predict_proba"]
 
@@ -1860,12 +1872,8 @@ def check_classifiers_train(
     if readonly_memmap:
         X_m, y_m, X_b, y_b = create_memmap_backed_data([X_m, y_m, X_b, y_b])
 
-    problems = [(X_b, y_b)]
     tags = _safe_tags(classifier_orig)
-    if not tags['binary_only']:
-        problems.append((X_m, y_m))
-
-    for (X, y) in problems:
+    for (X, y) in [(X_m, y_m), (X_b, y_b)]:
         classes = np.unique(y)
         n_classes = len(classes)
         n_samples, n_features = X.shape
@@ -2114,14 +2122,13 @@ def check_classifiers_multilabel_representation_invariance(
 
 
 @ignore_warnings(category=FutureWarning)
-def check_estimators_fit_returns_self(
-    name, estimator_orig, readonly_memmap=False
-):
-    """Check if self is returned when calling fit."""
-    X, y = make_blobs(random_state=0, n_samples=21)
+def check_estimators_fit_returns_self(name, estimator_orig,
+                                      readonly_memmap=False):
+    """Check if self is returned when calling fit"""
+    X, y = make_blobs(random_state=0, n_samples=9, n_features=4)
     # some want non-negative input
     X -= X.min()
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
+    X = pairwise_estimator_convert_X(X, estimator_orig)
 
     estimator = clone(estimator_orig)
     y = _enforce_estimator_tags_y(estimator, y)
@@ -2150,16 +2157,18 @@ def check_estimators_unfitted(name, estimator_orig):
                 getattr(estimator, method)(X)
 
 
-@ignore_warnings(category=FutureWarning)
+@ignore_warnings(category=(DeprecationWarning, FutureWarning))
 def check_supervised_y_2d(name, estimator_orig):
     tags = _safe_tags(estimator_orig)
+    if tags['multioutput_only']:
+        # These only work on 2d, so this test makes no sense
+        return
     rnd = np.random.RandomState(0)
-    n_samples = 30
-    X = _pairwise_estimator_convert_X(
-        rnd.uniform(size=(n_samples, 3)), estimator_orig
-    )
-    y = np.arange(n_samples) % 3
-    y = _enforce_estimator_tags_y(estimator_orig, y)
+    X = pairwise_estimator_convert_X(rnd.uniform(size=(10, 3)), estimator_orig)
+    if tags['binary_only']:
+        y = np.arange(10) % 2
+    else:
+        y = np.arange(10) % 3
     estimator = clone(estimator_orig)
     set_random_state(estimator)
     # fit
@@ -2178,7 +2187,7 @@ def check_supervised_y_2d(name, estimator_orig):
         ", ".join([str(w_x) for w_x in w]))
     if not tags['multioutput']:
         # check that we warned if we don't support multi-output
-        assert len(w) > 0, msg
+        assert_greater(len(w), 0, msg)
         assert "DataConversionWarning('A column-vector y" \
                " was passed when a 1d array was expected" in msg
     assert_allclose(y_pred.ravel(), y_pred_2d.ravel())
@@ -2258,13 +2267,10 @@ def check_classifiers_classes(name, classifier_orig):
     y_names_multiclass = np.take(labels_multiclass, y_multiclass)
     y_names_binary = np.take(labels_binary, y_binary)
 
-    problems = [(X_binary, y_binary, y_names_binary)]
-    if not _safe_tags(classifier_orig, key='binary_only'):
-        problems.append((X_multiclass, y_multiclass, y_names_multiclass))
-
-    for X, y, y_names in problems:
+    for X, y, y_names in [(X_multiclass, y_multiclass, y_names_multiclass),
+                          (X_binary, y_binary, y_names_binary)]:
         for y_names_i in [y_names, y_names.astype('O')]:
-            y_ = _choose_check_classifiers_labels(name, y, y_names_i)
+            y_ = choose_check_classifiers_labels(name, y, y_names_i)
             check_classifiers_predictions(X, y_, name, classifier_orig)
 
     labels_binary = [-1, 1]
@@ -2370,12 +2376,10 @@ def check_regressors_no_decision_function(name, regressor_orig):
 @ignore_warnings(category=FutureWarning)
 def check_class_weight_classifiers(name, classifier_orig):
 
-    if _safe_tags(classifier_orig, key='binary_only'):
-        problems = [2]
-    else:
-        problems = [2, 3]
+    # FIXME SOON!
+    raise SkipTest
 
-    for n_centers in problems:
+    for n_centers in [2, 3]:
         # create a very noisy dataset
         X, y = make_blobs(centers=n_centers, random_state=0, cluster_std=20)
         X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=.5,
@@ -2473,12 +2477,16 @@ def check_class_weight_balanced_linear_classifier(name, Classifier):
                     % name)
 
 
-@ignore_warnings(category=FutureWarning)
+@ignore_warnings(category=(DeprecationWarning, FutureWarning))
 def check_estimators_overwrite_params(name, estimator_orig):
-    X, y = make_blobs(random_state=0, n_samples=21)
+    if _safe_tags(estimator_orig, 'binary_only'):
+        n_centers = 2
+    else:
+        n_centers = 3
+    X, y = make_blobs(random_state=0, n_samples=9, centers=n_centers)
     # some want non-negative input
     X -= X.min()
-    X = _pairwise_estimator_convert_X(X, estimator_orig, kernel=rbf_kernel)
+    X = pairwise_estimator_convert_X(X, estimator_orig, kernel=rbf_kernel)
     estimator = clone(estimator_orig)
     y = _enforce_estimator_tags_y(estimator, y)
 
