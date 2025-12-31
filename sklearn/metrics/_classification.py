@@ -2033,8 +2033,7 @@ def classification_report(y_true, y_pred, *, labels=None, target_names=None,
         # compute averages with specified averaging method
         avg_p, avg_r, avg_f1, _ = precision_recall_fscore_support(
             y_true, y_pred, labels=labels,
-            average=average, sample_weight=sample_weight,
-            zero_division=zero_division)
+            average=average, sample_weight=sample_weight)
         avg = [avg_p, avg_r, avg_f1, np.sum(s)]
 
         if output_dict:
