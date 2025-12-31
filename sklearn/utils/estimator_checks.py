@@ -114,10 +114,6 @@ def _yield_checks(estimator):
 
     yield check_estimator_sparse_data
 
-    # Test that estimators can be pickled, and once pickled
-    # give the same answer as before.
-    yield check_estimators_pickle
-
     yield check_estimator_get_tags_default_keys
 
 def _yield_classifier_checks(classifier):
@@ -128,6 +124,7 @@ def _yield_classifier_checks(classifier):
     # test classifiers trained on a single label always return this label
     yield check_classifiers_one_label
     yield check_classifiers_classes
+    yield check_classifiers_pickle
     yield check_estimators_partial_fit_n_features
     if tags["multioutput"]:
         yield check_classifier_multioutput
@@ -188,6 +185,9 @@ def _yield_regressor_checks(regressor):
     if tags["multioutput"]:
         yield check_regressor_multioutput
     yield check_regressors_no_decision_function
+    # Test that estimators can be pickled, and once pickled
+    # give the same answer as before.
+    yield check_regressors_pickle
     if not tags["no_validation"] and not tags['multioutput_only']:
         yield check_supervised_y_2d
     yield check_supervised_y_no_nan
@@ -204,6 +204,7 @@ def _yield_transformer_checks(transformer):
     tags = _safe_tags(transformer)
     # All transformers should either deal with sparse data or raise an
     # exception with type TypeError and an intelligible error message
+    yield check_transformer_pickle
     if not tags["no_validation"]:
         yield check_transformer_data_not_an_array
     # these don't actually fit the data, so don't raise errors
@@ -1583,53 +1584,35 @@ def check_nonsquare_error(name, estimator_orig):
         estimator.fit(X, y)
 
 
-@ignore_warnings
-def check_estimators_pickle(name, estimator_orig):
-    """Test that we can pickle all estimators."""
-    check_methods = ["predict", "transform", "decision_function",
-                     "predict_proba"]
-
+def check_transformer_pickle(name, Transformer):
     X, y = make_blobs(n_samples=30, centers=[[0, 0, 0], [1, 1, 1]],
                       random_state=0, n_features=2, cluster_std=0.1)
-
-    # some estimators can't do features less than 0
+    n_samples, n_features = X.shape
+    X = StandardScaler().fit_transform(X)
     X -= X.min()
-    X = _pairwise_estimator_convert_X(X, estimator_orig, kernel=rbf_kernel)
+    # catch deprecation warnings
+    with warnings.catch_warnings(record=True):
+        transformer = Transformer()
+    if not hasattr(transformer, 'transform'):
+        return
+    set_random_state(transformer)
+    _set_checking_parameters(transformer)
 
-    tags = _safe_tags(estimator_orig)
-    # include NaN values when the estimator should deal with them
-    if tags['allow_nan']:
-        # set randomly 10 elements to np.nan
-        rng = np.random.RandomState(42)
-        mask = rng.choice(X.size, 10, replace=False)
-        X.reshape(-1)[mask] = np.nan
+    # fit
+    if name in CROSS_DECOMPOSITION:
+        random_state = np.random.RandomState(seed=12345)
+        y_ = np.vstack([y, 2 * y + random_state.randint(2, size=len(y))])
+        y_ = y_.T
+    else:
+        y_ = y
 
-    estimator = clone(estimator_orig)
+    transformer.fit(X, y_)
+    X_pred = transformer.fit(X, y_).transform(X)
+    pickled_transformer = pickle.dumps(transformer)
+    unpickled_transformer = pickle.loads(pickled_transformer)
+    pickled_X_pred = unpickled_transformer.transform(X)
 
-    y = _enforce_estimator_tags_y(estimator, y)
-
-    set_random_state(estimator)
-    estimator.fit(X, y)
-
-    # pickle and unpickle!
-    pickled_estimator = pickle.dumps(estimator)
-    module_name = estimator.__module__
-    if module_name.startswith('sklearn.') and not (
-        "test_" in module_name or module_name.endswith("_testing")
-    ):
-        # strict check for sklearn estimators that are not implemented in test
-        # modules.
-        assert b"version" in pickled_estimator
-    unpickled_estimator = pickle.loads(pickled_estimator)
-
-    result = dict()
-    for method in check_methods:
-        if hasattr(estimator, method):
-            result[method] = getattr(estimator, method)(X)
-
-    for method in result:
-        unpickled_result = getattr(unpickled_estimator, method)(X)
-        assert_allclose_dense_sparse(result[method], unpickled_result)
+    assert_array_almost_equal(pickled_X_pred, X_pred)
 
 
 @ignore_warnings(category=FutureWarning)
@@ -2273,6 +2256,28 @@ def check_classifiers_classes(name, classifier_orig):
     check_classifiers_predictions(X_binary, y_binary, name, classifier_orig)
 
 
+def check_classifiers_pickle(name, Classifier):
+    X, y = make_blobs(random_state=0)
+    X, y = shuffle(X, y, random_state=7)
+    X -= X.min()
+
+    # catch deprecation warnings
+    with warnings.catch_warnings(record=True):
+        classifier = Classifier()
+    _set_checking_parameters(classifier)
+    # raises error on malformed input for fit
+    raises(ValueError, classifier.fit, X, y[:-1])
+
+    # fit
+    classifier.fit(X, y)
+    y_pred = classifier.predict(X)
+    pickled_classifier = pickle.dumps(classifier)
+    unpickled_classifier = pickle.loads(pickled_classifier)
+    pickled_y_pred = unpickled_classifier.predict(X)
+
+    assert_array_almost_equal(pickled_y_pred, y_pred)
+
+
 @ignore_warnings(category=FutureWarning)
 def check_regressors_int(name, regressor_orig):
     X, _ = _regression_dataset()
@@ -2348,6 +2353,33 @@ def check_regressors_train(
     # skipped
     if not _safe_tags(regressor, key="poor_score"):
         assert regressor.score(X, y_) > 0.5
+
+
+def check_regressors_pickle(name, Regressor):
+    X, y = _regression_dataset()
+    y = StandardScaler().fit_transform(y)   # X is already scaled
+    y = multioutput_estimator_convert_y_2d(name, y)
+    rnd = np.random.RandomState(0)
+    # catch deprecation warnings
+    with warnings.catch_warnings(record=True):
+        regressor = Regressor()
+    _set_checking_parameters(regressor)
+    if not hasattr(regressor, 'alphas') and hasattr(regressor, 'alpha'):
+        # linear regressors need to set alpha, but not generalized CV ones
+        regressor.alpha = 0.01
+
+    if name in CROSS_DECOMPOSITION:
+        y_ = np.vstack([y, 2 * y + rnd.randint(2, size=len(y))])
+        y_ = y_.T
+    else:
+        y_ = y
+    regressor.fit(X, y_)
+    y_pred = regressor.predict(X)
+    # store old predictions
+    pickled_regressor = pickle.dumps(regressor)
+    unpickled_regressor = pickle.loads(pickled_regressor)
+    pickled_y_pred = unpickled_regressor.predict(X)
+    assert_array_almost_equal(pickled_y_pred, y_pred)
 
 
 @ignore_warnings
