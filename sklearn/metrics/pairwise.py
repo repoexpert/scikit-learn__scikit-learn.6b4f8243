@@ -37,35 +37,8 @@ from ..exceptions import DataConversionWarning
 
 
 # Utility Functions
-def _return_float_dtype(X, Y):
-    """
-    1. If dtype of X and Y is float32, then dtype float32 is returned.
-    2. Else dtype float is returned.
-    """
-    if not issparse(X) and not isinstance(X, np.ndarray):
-        X = np.asarray(X)
-
-    if Y is None:
-        Y_dtype = X.dtype
-    elif not issparse(Y) and not isinstance(Y, np.ndarray):
-        Y = np.asarray(Y)
-        Y_dtype = Y.dtype
-    else:
-        Y_dtype = Y.dtype
-
-    if X.dtype == Y_dtype == np.float32:
-        dtype = np.float32
-    else:
-        dtype = float
-
-    return X, Y, dtype
-
-
-@_deprecate_positional_args
-def check_pairwise_arrays(X, Y, *, precomputed=False, dtype=None,
-                          accept_sparse='csr', force_all_finite=True,
-                          copy=False):
-    """Set X and Y appropriately and checks inputs.
+def check_pairwise_arrays(X, Y):
+    """ Set X and Y appropriately and checks inputs
 
     If Y is None, it is set as a pointer to X (i.e. not a copy).
     If Y is given, this does not happen.
@@ -74,53 +47,14 @@ def check_pairwise_arrays(X, Y, *, precomputed=False, dtype=None,
 
     Specifically, this function first ensures that both X and Y are arrays,
     then checks that they are at least two dimensional while ensuring that
-    their elements are floats (or dtype if provided). Finally, the function
-    checks that the size of the second dimension of the two arrays is equal, or
-    the equivalent check for a precomputed distance matrix.
+    their elements are floats. Finally, the function
+    checks that the size of the second dimension of the two arrays is equal.
 
     Parameters
     ----------
     X : {array-like, sparse matrix} of shape (n_samples_X, n_features)
 
     Y : {array-like, sparse matrix} of shape (n_samples_Y, n_features)
-
-    precomputed : bool, default=False
-        True if X is to be treated as precomputed distances to the samples in
-        Y.
-
-    dtype : str, type, list of type, default=None
-        Data type required for X and Y. If None, the dtype will be an
-        appropriate float type selected by _return_float_dtype.
-
-        .. versionadded:: 0.18
-
-    accept_sparse : str, bool or list/tuple of str, default='csr'
-        String[s] representing allowed sparse matrix formats, such as 'csc',
-        'csr', etc. If the input is sparse but not in the allowed format,
-        it will be converted to the first listed format. True allows the input
-        to be any format. False means that a sparse matrix input will
-        raise an error.
-
-    force_all_finite : bool or 'allow-nan', default=True
-        Whether to raise an error on np.inf, np.nan, pd.NA in array. The
-        possibilities are:
-
-        - True: Force all values of array to be finite.
-        - False: accepts np.inf, np.nan, pd.NA in array.
-        - 'allow-nan': accepts only np.nan and pd.NA values in array. Values
-          cannot be infinite.
-
-        .. versionadded:: 0.22
-           ``force_all_finite`` accepts the string ``'allow-nan'``.
-
-        .. versionchanged:: 0.23
-           Accepts `pd.NA` and converts it into `np.nan`.
-
-    copy : bool, default=False
-        Whether a forced copy will be triggered. If copy=False, a copy might
-        be triggered by a conversion.
-
-        .. versionadded:: 0.22
 
     Returns
     -------
@@ -132,35 +66,22 @@ def check_pairwise_arrays(X, Y, *, precomputed=False, dtype=None,
         If Y was None, safe_Y will be a pointer to X.
 
     """
-    X, Y, dtype_float = _return_float_dtype(X, Y)
-
-    estimator = 'check_pairwise_arrays'
-    if dtype is None:
-        dtype = dtype_float
-
     if Y is X or Y is None:
-        X = Y = check_array(X, accept_sparse=accept_sparse, dtype=dtype,
-                            copy=copy, force_all_finite=force_all_finite,
-                            estimator=estimator)
+        X = Y = check_array(X, accept_sparse='csr')
     else:
-        X = check_array(X, accept_sparse=accept_sparse, dtype=dtype,
-                        copy=copy, force_all_finite=force_all_finite,
-                        estimator=estimator)
-        Y = check_array(Y, accept_sparse=accept_sparse, dtype=dtype,
-                        copy=copy, force_all_finite=force_all_finite,
-                        estimator=estimator)
-
-    if precomputed:
-        if X.shape[1] != Y.shape[0]:
-            raise ValueError("Precomputed metric requires shape "
-                             "(n_queries, n_indexed). Got (%d, %d) "
-                             "for %d indexed." %
-                             (X.shape[0], X.shape[1], Y.shape[0]))
-    elif X.shape[1] != Y.shape[1]:
+        X = check_array(X, accept_sparse='csr')
+        Y = check_array(Y, accept_sparse='csr')
+    if X.shape[1] != Y.shape[1]:
         raise ValueError("Incompatible dimension for X and Y matrices: "
                          "X.shape[1] == %d while Y.shape[1] == %d" % (
                              X.shape[1], Y.shape[1]))
 
+    if not (X.dtype == Y.dtype == np.float32):
+        if Y is X:
+            X = Y = check_array(X, ['csr', 'csc', 'coo'], dtype=np.float)
+        else:
+            X = check_array(X, ['csr', 'csc', 'coo'], dtype=np.float)
+            Y = check_array(Y, ['csr', 'csc', 'coo'], dtype=np.float)
     return X, Y
 
 
@@ -543,9 +464,8 @@ def _argmin_min_reduce(dist, start):
     return indices, values
 
 
-@_deprecate_positional_args
-def pairwise_distances_argmin_min(X, Y, *, axis=1, metric="euclidean",
-                                  metric_kwargs=None):
+def pairwise_distances_argmin_min(X, Y, axis=1, metric="euclidean",
+                                  batch_size=500, metric_kwargs=None):
     """Compute minimum distances between one point and a set of points.
 
     This function computes for each row in X, the index of the row of Y which
@@ -561,16 +481,16 @@ def pairwise_distances_argmin_min(X, Y, *, axis=1, metric="euclidean",
 
     Parameters
     ----------
-    X : {array-like, sparse matrix} of shape (n_samples_X, n_features)
+    X : {array-like, sparse matrix}, shape (n_samples_X, n_features)
         Array containing points.
 
-    Y : {array-like, sparse matrix} of shape (n_samples_Y, n_features)
+    Y : {array-like, sparse matrix}, shape (n_samples_Y, n_features)
         Array containing points.
 
-    axis : int, default=1
+    axis : int, optional
         Axis along which the argmin and distances are to be computed.
 
-    metric : str or callable, default='euclidean'
+    metric : string or callable
         Metric to use for distance computation. Any metric from scikit-learn
         or scipy.spatial.distance can be used.
 
@@ -583,36 +503,42 @@ def pairwise_distances_argmin_min(X, Y, *, axis=1, metric="euclidean",
         Distance matrices are not supported.
 
         Valid values for metric are:
-
         - from scikit-learn: ['cityblock', 'cosine', 'euclidean', 'l1', 'l2',
           'manhattan']
-
         - from scipy.spatial.distance: ['braycurtis', 'canberra', 'chebyshev',
           'correlation', 'dice', 'hamming', 'jaccard', 'kulsinski',
           'mahalanobis', 'minkowski', 'rogerstanimoto', 'russellrao',
-          'seuclidean', 'sokalmichener', 'sokalsneath', 'sqeuclidean',
-          'yule']
+          'seuclidean', 'sokalmichener', 'sokalsneath', 'sqeuclidean', 'yule']
 
         See the documentation for scipy.spatial.distance for details on these
         metrics.
 
-    metric_kwargs : dict, default=None
+    batch_size : integer
+        The number of samples processed at each time.
+
+    metric_kwargs : dict, optional
         Keyword arguments to pass to specified metric function.
 
     Returns
     -------
-    argmin : ndarray
+    argmin : numpy.ndarray
         Y[argmin[i], :] is the row in Y that is closest to X[i, :].
 
-    distances : ndarray
-        distances[i] is the distance between the i-th row in X and the
+    min_dist : numpy.ndarray
+        min_dist[i] is the distance between the i-th row in X and the
         argmin[i]-th row in Y.
 
-    See Also
+    See also
     --------
     sklearn.metrics.pairwise_distances
     sklearn.metrics.pairwise_distances_argmin
     """
+    if metric not in _VALID_METRICS and not callable(metric):
+        raise ValueError("Unknown metric %s. Valid metrics are %s, or a "
+                         "callable" % (metric, _VALID_METRICS))
+    elif not callable(metric) and not isinstance(metric, str):
+        raise ValueError("'metric' must be a string or a callable")
+
     X, Y = check_pairwise_arrays(X, Y)
 
     if metric_kwargs is None:
@@ -621,11 +547,29 @@ def pairwise_distances_argmin_min(X, Y, *, axis=1, metric="euclidean",
     if axis == 0:
         X, Y = Y, X
 
-    indices, values = zip(*pairwise_distances_chunked(
-        X, Y, reduce_func=_argmin_min_reduce, metric=metric,
-        **metric_kwargs))
-    indices = np.concatenate(indices)
-    values = np.concatenate(values)
+    if batch_size == -1:
+        # The whole thing fits in memory
+        batch_size = X.shape[0]
+
+    # find the chunk size to process Y at a time
+    if Y.shape[0] > 5000:
+        Y_chunk_size = 256
+    else:
+        Y_chunk_size = Y.shape[0]
+
+    indices = np.empty(X.shape[0], dtype=np.int)
+    values = np.empty(X.shape[0])
+
+    for i in range(0, X.shape[0], batch_size):
+        X_batch = X[i:i + batch_size]
+        dist = pairwise_distances(X_batch, Y, metric=metric,
+                                  n_jobs=1, **metric_kwargs)
+        # XXX: The call to argmin can be faster if we know that Y is
+        # contiguous.
+        min_inds = dist.argmin(axis=1)
+        indices[i:i + batch_size] = min_inds
+        values[i:i + batch_size] = dist[np.arange(X_batch.shape[0]),
+                                        min_inds]
 
     return indices, values
 
