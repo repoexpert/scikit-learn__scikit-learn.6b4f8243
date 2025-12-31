@@ -1510,13 +1510,6 @@ class TfidfTransformer(TransformerMixin, BaseEstimator):
         # which means hasattr(self, "idf_") is False
         return np.ravel(self._idf_diag.sum(axis=0))
 
-    @idf_.setter
-    def idf_(self, value):
-        value = np.asarray(value, dtype=np.float64)
-        n_features = value.shape[0]
-        self._idf_diag = sp.spdiags(value, diags=0, m=n_features,
-                                    n=n_features, format='csr')
-
     def _more_tags(self):
         return {'X_types': 'sparse'}
 
@@ -1686,9 +1679,9 @@ class TfidfVectorizer(CountVectorizer):
         True if a fixed vocabulary of term to indices mapping
         is provided by the user
 
-    idf_ : array of shape (n_features,)
-        The inverse document frequency (IDF) vector; only defined
-        if ``use_idf`` is True.
+    idf_ : array, shape = [n_features], or None
+        The learned idf vector (global term weights)
+        when ``use_idf`` is set to True, None otherwise.
 
     stop_words_ : set
         Terms that were ignored because they either:
