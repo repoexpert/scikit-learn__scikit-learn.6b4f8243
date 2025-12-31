@@ -10,7 +10,7 @@ import warnings
 import math
 
 from .base import BaseEstimator, TransformerMixin, RegressorMixin
-from .utils import check_array, check_consistent_length
+from .utils import as_float_array, check_array, check_consistent_length
 from .utils.validation import _check_sample_weight, _deprecate_positional_args
 from ._isotonic import _inplace_contiguous_isotonic_regression, _make_unique
 
@@ -115,7 +115,7 @@ def isotonic_regression(y, *, sample_weight=None, y_min=None, y_max=None,
     by Michael J. Best and Nilotpal Chakravarti, section 3.
     """
     order = np.s_[:] if increasing else np.s_[::-1]
-    y = check_array(y, ensure_2d=False, dtype=[np.float64, np.float32])
+    y = as_float_array(y)
     y = np.array(y[order], dtype=y.dtype)
     sample_weight = _check_sample_weight(sample_weight, y, dtype=y.dtype)
     sample_weight = np.ascontiguousarray(sample_weight[order])
@@ -249,6 +249,9 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
 
     def _build_y(self, X, y, sample_weight, trim_duplicates=True):
         """Build the y_ IsotonicRegression."""
+        X = as_float_array(X)
+        y = check_array(y, dtype=X.dtype, ensure_2d=False)
+        check_consistent_length(X, y, sample_weight)
         self._check_input_data_shape(X)
         X = X.reshape(-1)  # use 1d view
 
@@ -322,11 +325,6 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
         X is stored for future use, as :meth:`transform` needs X to interpolate
         new input data.
         """
-        check_params = dict(accept_sparse=False, ensure_2d=False)
-        X = check_array(X, dtype=[np.float64, np.float32], **check_params)
-        y = check_array(y, dtype=X.dtype, **check_params)
-        check_consistent_length(X, y, sample_weight)
-
         # Transform y by running the isotonic regression algorithm and
         # transform X accordingly.
         X, y = self._build_y(X, y, sample_weight)
