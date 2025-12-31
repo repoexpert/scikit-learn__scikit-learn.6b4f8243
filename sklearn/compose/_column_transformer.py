@@ -90,11 +90,12 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
         input at :term:`fit` and :term:`transform` have identical order.
 
     sparse_threshold : float, default=0.3
-        If the output of the different transformers contains sparse matrices,
-        these will be stacked as a sparse matrix if the overall density is
-        lower than this value. Use ``sparse_threshold=0`` to always return
-        dense.  When the transformed output consists of all dense data, the
-        stacked result will be dense, and this keyword will be ignored.
+        If the transformed output consists of a mix of sparse and dense data,
+        it will be stacked as a sparse matrix if the density is lower than this
+        value. Use ``sparse_threshold=0`` to always return dense.
+        When the transformed output consists of all sparse or all dense data,
+        the stacked result will be sparse or dense, respectively, and this
+        keyword will be ignored.
 
     n_jobs : int, default=None
         Number of jobs to run in parallel.
@@ -515,7 +516,9 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
         Xs, transformers = zip(*result)
 
         # determine if concatenated output will be sparse or not
-        if any(sparse.issparse(X) for X in Xs):
+        if all(sparse.issparse(X) for X in Xs):
+            self.sparse_output_ = True
+        elif any(sparse.issparse(X) for X in Xs):
             nnz = sum(X.nnz if sparse.issparse(X) else X.size for X in Xs)
             total = sum(X.shape[0] * X.shape[1] if sparse.issparse(X)
                         else X.size for X in Xs)
