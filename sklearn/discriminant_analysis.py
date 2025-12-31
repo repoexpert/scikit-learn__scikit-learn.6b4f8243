@@ -21,7 +21,6 @@ from .utils.multiclass import unique_labels
 from .utils import check_array
 from .utils.validation import check_is_fitted
 from .utils.multiclass import check_classification_targets
-from .utils.extmath import softmax
 from .preprocessing import StandardScaler
 from .utils.validation import _deprecate_positional_args
 
@@ -420,6 +419,7 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
         self.explained_variance_ratio_ = np.sort(evals / np.sum(evals)
                                                  )[::-1][:self._max_components]
         evecs = evecs[:, np.argsort(evals)[::-1]]  # sort eigenvectors
+        evecs /= np.linalg.norm(evecs, axis=0)
 
         self.scalings_ = evecs
         self.coef_ = np.dot(self.means_, evecs).dot(evecs.T)
@@ -607,14 +607,14 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
         C : ndarray of shape (n_samples, n_classes)
             Estimated probabilities.
         """
-        check_is_fitted(self)
-
-        decision = self.decision_function(X)
-        if self.classes_.size == 2:
-            proba = expit(decision)
-            return np.vstack([1-proba, proba]).T
+        prob = self.decision_function(X)
+        expit(prob, out=prob)
+        if len(self.classes_) == 2:  # binary case
+            return np.column_stack([1 - prob, prob])
         else:
-            return softmax(decision)
+            # OvR normalization, like LibLinear's predict_probability
+            prob /= prob.sum(axis=1).reshape((prob.shape[0], -1))
+            return prob
 
     def predict_log_proba(self, X):
         """Estimate log probability.
