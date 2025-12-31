@@ -181,7 +181,10 @@ class CheckingClassifier(ClassifierMixin, BaseEstimator):
         assert _num_samples(X) == _num_samples(y)
         if self.methods_to_check == "all" or "fit" in self.methods_to_check:
             X, y = self._check_X_y(X, y, should_be_fitted=False)
-        self.n_features_in_ = np.shape(X)[1]
+        if self.check_X is not None:
+            assert self.check_X(X)
+        if self.check_y is not None:
+            assert self.check_y(y)
         self.classes_ = np.unique(
             check_array(y, ensure_2d=False, allow_nd=True)
         )
