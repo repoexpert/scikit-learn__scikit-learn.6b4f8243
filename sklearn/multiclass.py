@@ -327,7 +327,7 @@ class OneVsRestClassifier(MultiOutputMixin, ClassifierMixin,
             self.label_binarizer_ = LabelBinarizer(sparse_output=True)
             self.label_binarizer_.fit(self.classes_)
 
-        if len(np.setdiff1d(y, self.classes_)):
+        if np.setdiff1d(y, self.classes_):
             raise ValueError(("Mini-batch contains {0} while classes " +
                               "must be subset of {1}").format(np.unique(y),
                                                               self.classes_))
@@ -538,11 +538,9 @@ def _partial_fit_ovo_binary(estimator, X, y, i, j):
 
     cond = np.logical_or(y == i, y == j)
     y = y[cond]
-    if len(y) != 0:
-        y_binary = np.zeros_like(y)
-        y_binary[y == j] = 1
-        return _partial_fit_binary(estimator, X[cond], y_binary)
-    return estimator
+    y_binary = np.zeros_like(y)
+    y_binary[y == j] = 1
+    return _partial_fit_binary(estimator, X[cond], y_binary)
 
 
 class OneVsOneClassifier(MetaEstimatorMixin, ClassifierMixin, BaseEstimator):
@@ -683,11 +681,6 @@ class OneVsOneClassifier(MetaEstimatorMixin, ClassifierMixin, BaseEstimator):
             self.estimators_ = [clone(self.estimator) for _ in
                                 range(self.n_classes_ *
                                       (self.n_classes_ - 1) // 2)]
-
-        if len(np.setdiff1d(y, self.classes_)):
-            raise ValueError("Mini-batch contains {0} while it "
-                             "must be subset of {1}".format(np.unique(y),
-                                                            self.classes_))
 
         X, y = check_X_y(X, y, accept_sparse=['csr', 'csc'],
                          force_all_finite=False)
