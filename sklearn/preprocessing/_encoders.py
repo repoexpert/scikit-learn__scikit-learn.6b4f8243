@@ -457,11 +457,16 @@ class OneHotEncoder(_BaseEncoder):
             Transformed input.
         """
         check_is_fitted(self)
-        # validation of X happens in _check_X called by _transform
+        X_temp = check_array(X, dtype=None)
+        if not hasattr(X, 'dtype') and np.issubdtype(X_temp.dtype, np.str_):
+            X = check_array(X, dtype=np.object)
+        else:
+            X = X_temp
+
+        n_samples, n_features = X.shape
+
         X_int, X_mask = self._transform(X, handle_unknown=self.handle_unknown,
                                         force_all_finite='allow-nan')
-
-        n_samples, n_features = X_int.shape
 
         if self.drop_idx_ is not None:
             to_drop = self.drop_idx_.copy()
