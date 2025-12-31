@@ -33,8 +33,7 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
 
     Parameters
     ----------
-    strategy : {"stratified", "most_frequent", "prior", "uniform", \
-            "constant"}, default="prior"
+    strategy : {"stratified", "most_frequent", "prior", "uniform"}, default="prior"
         Strategy to use to generate predictions.
 
         * "stratified": generates predictions by respecting the training
@@ -44,9 +43,6 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
         * "prior": always predicts the class that maximizes the class prior
           (like "most_frequent") and ``predict_proba`` returns the class prior.
         * "uniform": generates predictions uniformly at random.
-        * "constant": always predicts a constant label that is provided by
-          the user. This is useful for metrics that evaluate a non-majority
-          class
 
           .. versionchanged:: 0.24
              The default value of `strategy` has changed to "prior" in version
@@ -57,10 +53,6 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
         ``strategy='stratified'`` or ``strategy='uniform'``.
         Pass an int for reproducible output across multiple function calls.
         See :term:`Glossary <random_state>`.
-
-    constant : int or str or array-like of shape (n_outputs,)
-        The explicit constant as predicted by the "constant" strategy. This
-        parameter is useful only for the "constant" strategy.
 
     Attributes
     ----------
@@ -95,11 +87,9 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
     0.75
     """
     @_deprecate_positional_args
-    def __init__(self, *, strategy="prior", random_state=None,
-                 constant=None):
+    def __init__(self, *, strategy="prior", random_state=None):
         self.strategy = strategy
         self.random_state = random_state
-        self.constant = constant
 
     def fit(self, X, y, sample_weight=None):
         """Fit the random classifier.
@@ -120,7 +110,7 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
         self : object
         """
         allowed_strategies = ("most_frequent", "stratified", "uniform",
-                              "constant", "prior")
+                              "prior")
 
         if self.strategy not in allowed_strategies:
             raise ValueError("Unknown strategy type: %s, expected one of %s."
@@ -154,30 +144,9 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
         if sample_weight is not None:
             sample_weight = _check_sample_weight(sample_weight, X)
 
-        if self._strategy == "constant":
-            if self.constant is None:
-                raise ValueError("Constant target value has to be specified "
-                                 "when the constant strategy is used.")
-            else:
-                constant = np.reshape(np.atleast_1d(self.constant), (-1, 1))
-                if constant.shape[0] != self.n_outputs_:
-                    raise ValueError("Constant target value should have "
-                                     "shape (%d, 1)." % self.n_outputs_)
-
         (self.classes_,
          self.n_classes_,
          self.class_prior_) = class_distribution(y, sample_weight)
-
-        if self._strategy == "constant":
-            for k in range(self.n_outputs_):
-                if not any(constant[k][0] == c for c in self.classes_[k]):
-                    # Checking in case of constant strategy if the constant
-                    # provided by the user is in y.
-                    err_msg = ("The constant target value must be present in "
-                               "the training data. You provided constant={}. "
-                               "Possible values are: {}."
-                               .format(self.constant, list(self.classes_[k])))
-                    raise ValueError(err_msg)
 
         if self.n_outputs_ == 1:
             self.n_classes_ = self.n_classes_[0]
@@ -209,13 +178,11 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
         n_classes_ = self.n_classes_
         classes_ = self.classes_
         class_prior_ = self.class_prior_
-        constant = self.constant
         if self.n_outputs_ == 1:
             # Get same type even for self.n_outputs_ == 1
             n_classes_ = [n_classes_]
             classes_ = [classes_]
             class_prior_ = [class_prior_]
-            constant = [constant]
         # Compute probability only once
         if self._strategy == "stratified":
             proba = self.predict_proba(X)
@@ -234,9 +201,6 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
                 raise ValueError("Sparse target prediction is not "
                                  "supported with the uniform strategy")
 
-            elif self._strategy == "constant":
-                classes_ = [np.array([c]) for c in constant]
-
             y = _random_choice_csc(n_samples, classes_, class_prob,
                                    self.random_state)
         else:
@@ -252,9 +216,6 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
                 ret = [classes_[k][rs.randint(n_classes_[k], size=n_samples)]
                        for k in range(self.n_outputs_)]
                 y = np.vstack(ret).T
-
-            elif self._strategy == "constant":
-                y = np.tile(self.constant, (n_samples, 1))
 
             if self.n_outputs_ == 1:
                 y = np.ravel(y)
@@ -287,13 +248,11 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
         n_classes_ = self.n_classes_
         classes_ = self.classes_
         class_prior_ = self.class_prior_
-        constant = self.constant
         if self.n_outputs_ == 1:
             # Get same type even for self.n_outputs_ == 1
             n_classes_ = [n_classes_]
             classes_ = [classes_]
             class_prior_ = [class_prior_]
-            constant = [constant]
 
         P = []
         for k in range(self.n_outputs_):
@@ -311,11 +270,6 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
             elif self._strategy == "uniform":
                 out = np.ones((n_samples, n_classes_[k]), dtype=np.float64)
                 out /= n_classes_[k]
-
-            elif self._strategy == "constant":
-                ind = np.where(classes_[k] == constant[k])
-                out = np.zeros((n_samples, n_classes_[k]), dtype=np.float64)
-                out[:, ind] = 1.0
 
             P.append(out)
 
