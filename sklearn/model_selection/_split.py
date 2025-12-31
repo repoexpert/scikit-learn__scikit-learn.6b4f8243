@@ -1344,14 +1344,12 @@ class RepeatedStratifiedKFold(_RepeatedSplits):
 
 class BaseShuffleSplit(metaclass=ABCMeta):
     """Base class for ShuffleSplit and StratifiedShuffleSplit"""
-    @_deprecate_positional_args
-    def __init__(self, n_splits=10, *, test_size=None, train_size=None,
+    def __init__(self, n_splits=10, test_size=0.1, train_size=None,
                  random_state=None):
         self.n_splits = n_splits
         self.test_size = test_size
         self.train_size = train_size
         self.random_state = random_state
-        self._default_test_size = 0.1
 
     def split(self, X, y=None, groups=None):
         """Generate indices to split data into training and test set.
@@ -1429,17 +1427,16 @@ class ShuffleSplit(BaseShuffleSplit):
 
     Parameters
     ----------
-    n_splits : int, default=10
+    n_splits : int (default 10)
         Number of re-shuffling & splitting iterations.
 
-    test_size : float or int, default=None
-        If float, should be between 0.0 and 1.0 and represent the proportion
-        of the dataset to include in the test split. If int, represents the
-        absolute number of test samples. If None, the value is set to the
-        complement of the train size. If ``train_size`` is also None, it will
-        be set to 0.1.
+    test_size : float, int, or None, default 0.1
+        If float, should be between 0.0 and 1.0 and represent the
+        proportion of the dataset to include in the test split. If
+        int, represents the absolute number of test samples. If None,
+        the value is automatically set to the complement of the train size.
 
-    train_size : float or int, default=None
+    train_size : float, int, or None (default is None)
         If float, should be between 0.0 and 1.0 and represent the
         proportion of the dataset to include in the train split. If
         int, represents the absolute number of train samples. If None,
@@ -1490,9 +1487,8 @@ class ShuffleSplit(BaseShuffleSplit):
 
     def _iter_indices(self, X, y=None, groups=None):
         n_samples = _num_samples(X)
-        n_train, n_test = _validate_shuffle_split(
-            n_samples, self.test_size, self.train_size,
-            default_test_size=self._default_test_size)
+        n_train, n_test = _validate_shuffle_split(n_samples, self.test_size,
+                                                  self.train_size)
 
         rng = check_random_state(self.random_state)
         for i in range(self.n_splits):
@@ -1529,19 +1525,16 @@ class GroupShuffleSplit(ShuffleSplit):
 
     Parameters
     ----------
-    n_splits : int, default=5
+    n_splits : int (default 5)
         Number of re-shuffling & splitting iterations.
 
-    test_size : float, int, default=0.2
-        If float, should be between 0.0 and 1.0 and represent the proportion
-        of groups to include in the test split (rounded up). If int,
-        represents the absolute number of test groups. If None, the value is
-        set to the complement of the train size.
-        The default will change in version 0.21. It will remain 0.2 only
-        if ``train_size`` is unspecified, otherwise it will complement
-        the specified ``train_size``.
+    test_size : float (default 0.2), int, or None
+        If float, should be between 0.0 and 1.0 and represent the
+        proportion of the groups to include in the test split. If
+        int, represents the absolute number of test groups. If None,
+        the value is automatically set to the complement of the train size.
 
-    train_size : float or int, default=None
+    train_size : float, int, or None (default is None)
         If float, should be between 0.0 and 1.0 and represent the
         proportion of the groups to include in the train split. If
         int, represents the absolute number of train groups. If None,
@@ -1569,15 +1562,13 @@ class GroupShuffleSplit(ShuffleSplit):
     TRAIN: [2 3 4 5 6 7] TEST: [0 1]
     TRAIN: [0 1 5 6 7] TEST: [2 3 4]
     '''
-    @_deprecate_positional_args
-    def __init__(self, n_splits=5, *, test_size=None, train_size=None,
+    def __init__(self, n_splits=5, test_size=0.2, train_size=None,
                  random_state=None):
-        super().__init__(
+        super(GroupShuffleSplit, self).__init__(
             n_splits=n_splits,
             test_size=test_size,
             train_size=train_size,
             random_state=random_state)
-        self._default_test_size = 0.2
 
     def _iter_indices(self, X, y, groups):
         if groups is None:
@@ -1643,17 +1634,16 @@ class StratifiedShuffleSplit(BaseShuffleSplit):
 
     Parameters
     ----------
-    n_splits : int, default=10
+    n_splits : int (default 10)
         Number of re-shuffling & splitting iterations.
 
-    test_size : float or int, default=None
-        If float, should be between 0.0 and 1.0 and represent the proportion
-        of the dataset to include in the test split. If int, represents the
-        absolute number of test samples. If None, the value is set to the
-        complement of the train size. If ``train_size`` is also None, it will
-        be set to 0.1.
+    test_size : float (default 0.1), int, or None
+        If float, should be between 0.0 and 1.0 and represent the
+        proportion of the dataset to include in the test split. If
+        int, represents the absolute number of test samples. If None,
+        the value is automatically set to the complement of the train size.
 
-    train_size : float or int, default=None
+    train_size : float, int, or None (default is None)
         If float, should be between 0.0 and 1.0 and represent the
         proportion of the dataset to include in the train split. If
         int, represents the absolute number of train samples. If None,
@@ -1685,15 +1675,11 @@ class StratifiedShuffleSplit(BaseShuffleSplit):
     TRAIN: [4 1 0] TEST: [2 3 5]
     TRAIN: [0 5 1] TEST: [3 4 2]
     """
-    @_deprecate_positional_args
-    def __init__(self, n_splits=10, *, test_size=None, train_size=None,
+
+    def __init__(self, n_splits=10, test_size=0.1, train_size=None,
                  random_state=None):
-        super().__init__(
-            n_splits=n_splits,
-            test_size=test_size,
-            train_size=train_size,
-            random_state=random_state)
-        self._default_test_size = 0.1
+        super(StratifiedShuffleSplit, self).__init__(
+            n_splits, test_size, train_size, random_state)
 
     def _iter_indices(self, X, y, groups=None):
         n_samples = _num_samples(X)
@@ -1794,51 +1780,61 @@ class StratifiedShuffleSplit(BaseShuffleSplit):
         return super().split(X, y, groups)
 
 
-def _validate_shuffle_split(n_samples, test_size, train_size,
-                            default_test_size=None):
+def _validate_shuffle_split_init(test_size, train_size):
+    """
+    Validation helper for the init of shuffle splitters
+    NOTE This does not take into account the number of samples which is known
+    only at split
+    """
+    if test_size is None and train_size is None:
+        raise ValueError('test_size and train_size can not both be None')
+
+    if test_size is not None and np.asarray(test_size).dtype.kind == 'f':
+        if test_size <= 0 or test_size >= 1:
+            raise ValueError(
+                'test_size should be a float in the (0, 1) range')
+    if train_size is not None and np.asarray(train_size).dtype.kind == 'f':
+        if train_size <= 0 or train_size >= 1:
+            raise ValueError(
+                'train_size should be a float in the (0, 1) range')
+
+    if (train_size is not None and
+            np.asarray(train_size).dtype.kind == 'f' and
+            test_size is not None and
+            np.asarray(test_size).dtype.kind == 'f' and
+            train_size + test_size > 1):
+        raise ValueError(
+            'The sum of test_size and train_size should be smaller than 1.0')
+
+
+def _validate_shuffle_split(n_samples, test_size, train_size):
     """
     Validation helper to check if the test/test sizes are meaningful wrt to the
     size of the data (n_samples)
     """
-    if test_size is None and train_size is None:
-        test_size = default_test_size
+    if (test_size is not None and np.asarray(test_size).dtype.kind == 'i' and
+            test_size >= n_samples):
+        raise ValueError('test_size=%d should be smaller than the number of '
+                         'samples %d' % (test_size, n_samples))
 
-    test_size_type = np.asarray(test_size).dtype.kind
-    train_size_type = np.asarray(train_size).dtype.kind
+    if (train_size is not None and np.asarray(train_size).dtype.kind == 'i' and
+            train_size >= n_samples):
+        raise ValueError("train_size=%d should be smaller than the number of"
+                         " samples %d" % (train_size, n_samples))
 
-    if (test_size_type == 'i' and (test_size >= n_samples or test_size <= 0)
-       or test_size_type == 'f' and (test_size <= 0 or test_size >= 1)):
-        raise ValueError('test_size={0} should be either positive and smaller'
-                         ' than the number of samples {1} or a float in the '
-                         '(0, 1) range'.format(test_size, n_samples))
-
-    if (train_size_type == 'i' and (train_size >= n_samples or train_size <= 0)
-       or train_size_type == 'f' and (train_size <= 0 or train_size >= 1)):
-        raise ValueError('train_size={0} should be either positive and smaller'
-                         ' than the number of samples {1} or a float in the '
-                         '(0, 1) range'.format(train_size, n_samples))
-
-    if train_size is not None and train_size_type not in ('i', 'f'):
-        raise ValueError("Invalid value for train_size: {}".format(train_size))
-    if test_size is not None and test_size_type not in ('i', 'f'):
-        raise ValueError("Invalid value for test_size: {}".format(test_size))
-
-    if (train_size_type == 'f' and test_size_type == 'f' and
-            train_size + test_size > 1):
-        raise ValueError(
-            'The sum of test_size and train_size = {}, should be in the (0, 1)'
-            ' range. Reduce test_size and/or train_size.'
-            .format(train_size + test_size))
-
-    if test_size_type == 'f':
+    if np.asarray(test_size).dtype.kind == 'f':
         n_test = ceil(test_size * n_samples)
-    elif test_size_type == 'i':
+    elif np.asarray(test_size).dtype.kind == 'i':
         n_test = float(test_size)
+    else:
+        n_test = 0
 
-    if train_size_type == 'f':
+    if np.asarray(train_size).dtype.kind == 'f':
         n_train = floor(train_size * n_samples)
-    elif train_size_type == 'i':
+    elif np.asarray(train_size).dtype.kind == 'i':
         n_train = float(train_size)
+    else:
+        n_train = 0
 
     if train_size is None:
         n_train = n_samples - n_test
@@ -2073,12 +2069,7 @@ def check_cv(cv=5, y=None, *, classifier=False):
     return cv  # New style cv objects are passed without any modification
 
 
-def train_test_split(*arrays,
-                     test_size=None,
-                     train_size=None,
-                     random_state=None,
-                     shuffle=True,
-                     stratify=None):
+def train_test_split(*arrays, **options):
     """Split arrays or matrices into random train and test subsets
 
     Quick utility that wraps input validation and
@@ -2094,14 +2085,14 @@ def train_test_split(*arrays,
         Allowed inputs are lists, numpy arrays, scipy-sparse
         matrices or pandas dataframes.
 
-    test_size : float or int, default=None
-        If float, should be between 0.0 and 1.0 and represent the proportion
-        of the dataset to include in the test split. If int, represents the
-        absolute number of test samples. If None, the value is set to the
-        complement of the train size. If ``train_size`` is also None, it will
-        be set to 0.25.
+    test_size : float, int, or None (default is None)
+        If float, should be between 0.0 and 1.0 and represent the
+        proportion of the dataset to include in the test split. If
+        int, represents the absolute number of test samples. If None,
+        the value is automatically set to the complement of the train size.
+        If train size is also None, test size is set to 0.25.
 
-    train_size : float or int, default=None
+    train_size : float, int, or None (default is None)
         If float, should be between 0.0 and 1.0 and represent the
         proportion of the dataset to include in the train split. If
         int, represents the absolute number of train samples. If None,
@@ -2168,6 +2159,17 @@ def train_test_split(*arrays,
     n_arrays = len(arrays)
     if n_arrays == 0:
         raise ValueError("At least one array required as input")
+    test_size = options.pop('test_size', None)
+    train_size = options.pop('train_size', None)
+    random_state = options.pop('random_state', None)
+    stratify = options.pop('stratify', None)
+    shuffle = options.pop('shuffle', True)
+
+    if options:
+        raise TypeError("Invalid parameters passed: %s" % str(options))
+
+    if test_size is None and train_size is None:
+        test_size = 0.25
 
     arrays = indexable(*arrays)
 
