@@ -9,8 +9,6 @@
 #          Joel Nothman <joel.nothman@gmail.com>
 # License: BSD 3 clause
 
-import itertools
-from functools import partial
 import warnings
 
 import numpy as np
@@ -1402,38 +1400,6 @@ def _parallel_pairwise(X, Y, func, n_jobs, **kwds):
     return ret
 
 
-def _pairwise_callable(X, Y, metric, force_all_finite=True, **kwds):
-    """Handle the callable case for pairwise_{distances,kernels}.
-    """
-    X, Y = check_pairwise_arrays(X, Y, force_all_finite=force_all_finite)
-
-    if X is Y:
-        # Only calculate metric for upper triangle
-        out = np.zeros((X.shape[0], Y.shape[0]), dtype='float')
-        iterator = itertools.combinations(range(X.shape[0]), 2)
-        for i, j in iterator:
-            out[i, j] = metric(X[i], Y[j], **kwds)
-
-        # Make symmetric
-        # NB: out += out.T will produce incorrect results
-        out = out + out.T
-
-        # Calculate diagonal
-        # NB: nonzero diagonals are allowed for both metrics and kernels
-        for i in range(X.shape[0]):
-            x = X[i]
-            out[i, i] = metric(x, x, **kwds)
-
-    else:
-        # Calculate all cells
-        out = np.empty((X.shape[0], Y.shape[0]), dtype='float')
-        iterator = itertools.product(range(X.shape[0]), range(Y.shape[0]))
-        for i, j in iterator:
-            out[i, j] = metric(X[i], Y[j], **kwds)
-
-    return out
-
-
 _VALID_METRICS = ['euclidean', 'l2', 'l1', 'manhattan', 'cityblock',
                   'braycurtis', 'canberra', 'chebyshev', 'correlation',
                   'cosine', 'dice', 'hamming', 'jaccard', 'kulsinski',
@@ -1789,9 +1755,28 @@ def pairwise_distances(X, Y=None, metric="euclidean", *, n_jobs=None,
         return X
     elif metric in PAIRWISE_DISTANCE_FUNCTIONS:
         func = PAIRWISE_DISTANCE_FUNCTIONS[metric]
+        if effective_n_jobs(n_jobs) == 1:
+            return func(X, Y, **kwds)
+        else:
+            return _parallel_pairwise(X, Y, func, n_jobs, **kwds)
     elif callable(metric):
-        func = partial(_pairwise_callable, metric=metric,
-                       force_all_finite=force_all_finite, **kwds)
+        # Check matrices first (this is usually done by the metric).
+        X, Y = check_pairwise_arrays(X, Y, force_all_finite=force_all_finite)
+        n_x, n_y = X.shape[0], Y.shape[0]
+        # Calculate distance for each element in X and Y.
+        # FIXME: can use n_jobs here too
+        # FIXME: np.zeros can be replaced by np.empty
+        D = np.zeros((n_x, n_y), dtype='float')
+        for i in range(n_x):
+            start = 0
+            if X is Y:
+                start = i
+            for j in range(start, n_y):
+                # distance assumed to be symmetric.
+                D[i][j] = metric(X[i], Y[j], **kwds)
+                if X is Y:
+                    D[j][i] = D[i][j]
+        return D
     else:
         if issparse(X) or issparse(Y):
             raise TypeError("scipy distance metrics do not"
@@ -1816,7 +1801,7 @@ def pairwise_distances(X, Y=None, metric="euclidean", *, n_jobs=None,
                                                       **kwds))
         func = partial(distance.cdist, metric=metric, **kwds)
 
-    return _parallel_pairwise(X, Y, func, n_jobs, **kwds)
+        return _parallel_pairwise(X, Y, func, n_jobs, **kwds)
 
 
 # These distances require boolean arrays, when using scipy.spatial.distance
@@ -1975,9 +1960,25 @@ def pairwise_kernels(X, Y=None, metric="linear", *, filter_params=False,
             kwds = {k: kwds[k] for k in kwds
                     if k in KERNEL_PARAMS[metric]}
         func = PAIRWISE_KERNEL_FUNCTIONS[metric]
+        if effective_n_jobs(n_jobs) == 1:
+            return func(X, Y, **kwds)
+        else:
+            return _parallel_pairwise(X, Y, func, n_jobs, **kwds)
     elif callable(metric):
-        func = partial(_pairwise_callable, metric=metric, **kwds)
+        # Check matrices first (this is usually done by the metric).
+        X, Y = check_pairwise_arrays(X, Y)
+        n_x, n_y = X.shape[0], Y.shape[0]
+        # Calculate kernel for each element in X and Y.
+        K = np.zeros((n_x, n_y), dtype='float')
+        for i in range(n_x):
+            start = 0
+            if X is Y:
+                start = i
+            for j in range(start, n_y):
+                # Kernel assumed to be symmetric.
+                K[i][j] = metric(X[i], Y[j], **kwds)
+                if X is Y:
+                    K[j][i] = K[i][j]
+        return K
     else:
         raise ValueError("Unknown kernel %r" % metric)
-
-    return _parallel_pairwise(X, Y, func, n_jobs, **kwds)

@@ -12,7 +12,6 @@ at which the fixe is no longer needed.
 
 from functools import update_wrapper
 from distutils.version import LooseVersion
-import functools
 
 import numpy as np
 import scipy.sparse as sp
