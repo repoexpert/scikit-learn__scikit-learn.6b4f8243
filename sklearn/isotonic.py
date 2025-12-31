@@ -265,7 +265,8 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
         X, y, sample_weight = X[mask], y[mask], sample_weight[mask]
 
         order = np.lexsort((y, X))
-        X, y, sample_weight = [array[order] for array in [X, y, sample_weight]]
+        X, y, sample_weight = [array[order].astype(np.float64, copy=False)
+                               for array in [X, y, sample_weight]]
         unique_X, unique_y, unique_sample_weight = _make_unique(
             X, y, sample_weight)
 
@@ -377,12 +378,7 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
         if self.out_of_bounds == "clip":
             T = np.clip(T, self.X_min_, self.X_max_)
 
-        res = self.f_(T)
-
-        # on scipy 0.17, interp1d up-casts to float64, so we cast back
-        res = res.astype(T.dtype)
-
-        return res
+        return self.f_(T)
 
     def predict(self, T):
         """Predict new data by linear interpolation.
