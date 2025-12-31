@@ -321,18 +321,19 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
                 self.remainder)
 
         # Make it possible to check for reordered named columns on transform
-        self._has_str_cols = any(_determine_key_type(cols) == 'str'
-                                 for cols in self._columns)
-        if hasattr(X, 'columns'):
+        if (hasattr(X, 'columns') and
+                any(_determine_key_type(cols) == 'str'
+                    for cols in self._columns)):
             self._df_columns = X.columns
 
         self._n_features = X.shape[1]
         cols = []
         for columns in self._columns:
             cols.extend(_get_column_indices(X, columns))
+        remaining_idx = list(set(range(self._n_features)) - set(cols))
+        remaining_idx = sorted(remaining_idx) or None
 
-        remaining_idx = sorted(set(range(self._n_features)) - set(cols))
-        self._remainder = ('remainder', self.remainder, remaining_idx or None)
+        self._remainder = ('remainder', self.remainder, remaining_idx)
 
     @property
     def named_transformers_(self):
@@ -361,18 +362,11 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
             if trans == 'drop' or (
                     hasattr(column, '__len__') and not len(column)):
                 continue
-            if trans == 'passthrough':
-                if hasattr(self, '_df_columns'):
-                    if ((not isinstance(column, slice))
-                            and all(isinstance(col, str) for col in column)):
-                        feature_names.extend(column)
-                    else:
-                        feature_names.extend(self._df_columns[column])
-                else:
-                    indices = np.arange(self._n_features)
-                    feature_names.extend(['x%d' % i for i in indices[column]])
-                continue
-            if not hasattr(trans, 'get_feature_names'):
+            elif trans == 'passthrough':
+                raise NotImplementedError(
+                    "get_feature_names is not yet supported when using "
+                    "a 'passthrough' transformer.")
+            elif not hasattr(trans, 'get_feature_names'):
                 raise AttributeError("Transformer %s (type %s) does not "
                                      "provide get_feature_names."
                                      % (str(name), type(trans).__name__))
@@ -549,15 +543,29 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
         """
         check_is_fitted(self)
         X = _check_X(X)
-        if hasattr(X, "columns"):
-            X_feature_names = np.asarray(X.columns)
-        else:
-            X_feature_names = None
+        # Ad-hoc check for the number of columns for dataframes
+        # As there are column names, we can check for exact order and number
+        # of columns. See #14237 for details.
+        if (self._remainder[2] is not None and
+                hasattr(self, '_df_columns') and
+                hasattr(X, 'columns')):
+            n_cols_fit = len(self._df_columns)
+            n_cols_transform = len(X.columns)
+            if (n_cols_fit != n_cols_transform or
+                    any(self._df_columns != X.columns)):
+                raise RuntimeError(
+                    "The feature names of the dataframe passed to transform "
+                    "are different from those passed during fit.\n"
+                    "Feature names during fit:\n{}\n"
+                    "Feature names during transform:\n{}"
+                    .format(list(self._df_columns), list(X.columns)))
 
-        self._check_n_features(X, reset=False)
+        # If the column transformer contains string-based columns, we need to
+        # check that the column names in transform are identical to those
+        # in fit.
         if (self._feature_names_in is not None and
-            X_feature_names is not None and
-                np.any(self._feature_names_in != X_feature_names)):
+                hasattr(X, 'columns') and
+                np.any(self._feature_names_in != X.columns)):
             raise RuntimeError(
                 "Given feature/column names do not match the ones for the "
                 "data given during fit."
