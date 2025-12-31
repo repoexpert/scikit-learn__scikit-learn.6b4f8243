@@ -272,7 +272,7 @@ class CalibratedClassifierCV(ClassifierMixin,
         else:
             X, y = self._validate_data(
                 X, y, accept_sparse=['csc', 'csr', 'coo'],
-                force_all_finite=False, allow_nd=True
+                allow_nd=True
             )
             # Set `classes_` using all `y`
             label_encoder_ = LabelEncoder().fit(y)
@@ -353,8 +353,7 @@ class CalibratedClassifierCV(ClassifierMixin,
             The predicted probas.
         """
         check_is_fitted(self)
-        X = check_array(X, accept_sparse=['csc', 'csr', 'coo'],
-                        force_all_finite=False)
+        X = check_array(X, accept_sparse=['csc', 'csr', 'coo'])
         # Compute the arithmetic mean of the predictions of the calibrated
         # classifiers
         mean_proba = np.zeros((X.shape[0], len(self.classes_)))
