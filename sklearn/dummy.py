@@ -13,7 +13,7 @@ from .utils import check_random_state
 from .utils.validation import _num_samples
 from .utils.validation import check_array
 from .utils.validation import check_consistent_length
-from .utils.validation import check_is_fitted, _check_sample_weight
+from .utils.validation import _check_sample_weight
 from .utils.random import _random_choice_csc
 from .utils.stats import _weighted_percentile
 from .utils.multiclass import class_distribution
@@ -199,7 +199,8 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
         y : array-like of shape (n_samples,) or (n_samples, n_outputs)
             Predicted target values for X.
         """
-        check_is_fitted(self)
+        if not hasattr(self, "classes_"):
+            raise ValueError("DummyClassifier not fitted.")
 
         # numpy random_state expects Python int and not long as size argument
         # under Windows
@@ -277,7 +278,8 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
             the model, where classes are ordered arithmetically, for each
             output.
         """
-        check_is_fitted(self)
+        if not hasattr(self, "classes_"):
+            raise ValueError("DummyClassifier not fitted.")
 
         # numpy random_state expects Python int and not long as size argument
         # under Windows
@@ -553,7 +555,9 @@ class DummyRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         y_std : array-like of shape (n_samples,) or (n_samples, n_outputs)
             Standard deviation of predictive distribution of query points.
         """
-        check_is_fitted(self)
+        if not hasattr(self, "constant_"):
+            raise ValueError("DummyRegressor not fitted.")
+
         n_samples = _num_samples(X)
 
         y = np.full((n_samples, self.n_outputs_), self.constant_,
