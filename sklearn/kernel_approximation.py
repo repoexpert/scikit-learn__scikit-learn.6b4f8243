@@ -816,7 +816,7 @@ class Nystroem(TransformerMixin, BaseEstimator):
         params = self.kernel_params
         if params is None:
             params = {}
-        if not callable(self.kernel) and self.kernel != 'precomputed':
+        if not callable(self.kernel):
             for param in (KERNEL_PARAMS[self.kernel]):
                 if getattr(self, param) is not None:
                     params[param] = getattr(self, param)
@@ -825,8 +825,7 @@ class Nystroem(TransformerMixin, BaseEstimator):
                     self.coef0 is not None or
                     self.degree is not None):
                 raise ValueError("Don't pass gamma, coef0 or degree to "
-                                 "Nystroem if using a callable "
-                                 "or precomputed kernel")
+                                 "Nystroem if using a callable kernel.")
 
         return params
 
