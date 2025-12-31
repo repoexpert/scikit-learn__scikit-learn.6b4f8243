@@ -1666,8 +1666,8 @@ class StratifiedShuffleSplit(BaseShuffleSplit):
 
     Examples
     --------
-    >>> import numpy as np
     >>> from sklearn.model_selection import StratifiedShuffleSplit
+    >>> import numpy as np
     >>> X = np.array([[1, 2], [3, 4], [1, 2], [3, 4], [1, 2], [3, 4]])
     >>> y = np.array([0, 0, 0, 1, 1, 1])
     >>> sss = StratifiedShuffleSplit(n_splits=5, test_size=0.5, random_state=0)
@@ -2077,7 +2077,6 @@ def train_test_split(*arrays,
                      test_size=None,
                      train_size=None,
                      random_state=None,
-                     shuffle=True,
                      stratify=None):
     """Split arrays or matrices into random train and test subsets
 
@@ -2111,11 +2110,6 @@ def train_test_split(*arrays,
         Controls the shuffling applied to the data before applying the split.
         Pass an int for reproducible output across multiple function calls.
         See :term:`Glossary <random_state>`.
-
-
-    shuffle : bool, default=True
-        Whether or not to shuffle the data before splitting. If shuffle=False
-        then stratify must be None.
 
     stratify : array-like, default=None
         If not None, data is split in a stratified fashion, using this as
@@ -2161,9 +2155,6 @@ def train_test_split(*arrays,
     >>> y_test
     [1, 4]
 
-    >>> train_test_split(y, shuffle=False)
-    [[0, 1, 2], [3, 4]]
-
     """
     n_arrays = len(arrays)
     if n_arrays == 0:
@@ -2171,30 +2162,16 @@ def train_test_split(*arrays,
 
     arrays = indexable(*arrays)
 
-    n_samples = _num_samples(arrays[0])
-    n_train, n_test = _validate_shuffle_split(n_samples, test_size, train_size,
-                                              default_test_size=0.25)
-
-    if shuffle is False:
-        if stratify is not None:
-            raise ValueError(
-                "Stratified train/test split is not implemented for "
-                "shuffle=False")
-
-        train = np.arange(n_train)
-        test = np.arange(n_train, n_train + n_test)
-
+    if stratify is not None:
+        CVClass = StratifiedShuffleSplit
     else:
-        if stratify is not None:
-            CVClass = StratifiedShuffleSplit
-        else:
-            CVClass = ShuffleSplit
+        CVClass = ShuffleSplit
 
-        cv = CVClass(test_size=n_test,
-                     train_size=n_train,
-                     random_state=random_state)
+    cv = CVClass(test_size=test_size,
+                 train_size=train_size,
+                 random_state=random_state)
 
-        train, test = next(cv.split(X=arrays[0], y=stratify))
+    train, test = next(cv.split(X=arrays[0], y=stratify))
 
     return list(chain.from_iterable((_safe_indexing(a, train),
                                      _safe_indexing(a, test)) for a in arrays))
