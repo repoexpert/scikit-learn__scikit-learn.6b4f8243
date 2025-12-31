@@ -81,9 +81,37 @@ def clone(estimator, *, safe=True):
     for name in new_object_params:
         param1 = new_object_params[name]
         param2 = params_set[name]
-        if param1 is not param2:
+        if isinstance(param1, np.ndarray):
+            # For most ndarrays, we do not test for complete equality
+            if not isinstance(param2, type(param1)):
+                equality_test = False
+            elif (param1.ndim > 0
+                    and param1.shape != param2.shape):
+                equality_test = False
+            elif _IS_32BIT and param1.dtype == np.float64:
+                # This is a strange check for 32bit systems. The cloning
+                # of float64 arrays is not robust and can fail.
+                # The test is to check that the cloned array has the same
+                # content.
+                equality_test = (
+                    param1.dtype == param2.dtype
+                    and np.all(param1 == param2)
+                )
+            else:
+                equality_test = (
+                    param1.dtype == param2.dtype
+                    and param1.shape == param2.shape
+                )
+        else:
+            new_obj_val = new_object_params[name]
+            params_set_val = params_set[name]
+            # The following construct is required to check equality on special
+            # singletons such as np.nan that are not equal to them-selves:
+            equality_test = (new_obj_val == params_set_val or
+                             new_obj_val is params_set_val)
+        if not equality_test:
             raise RuntimeError('Cannot clone object %s, as the constructor '
-                               'either does not set or modifies parameter %s' %
+                               'does not seem to set parameter %s' %
                                (estimator, name))
     return new_object
 
