@@ -411,48 +411,37 @@ def _get_column_indices(X, key):
                          "strings, or boolean mask is allowed")
 
 
-def resample(*arrays,
-             replace=True,
-             n_samples=None,
-             random_state=None,
-             stratify=None):
-    """Resample arrays or sparse matrices in a consistent way.
+def resample(*arrays, **options):
+    """Resample arrays or sparse matrices in a consistent way
 
     The default strategy implements one step of the bootstrapping
-    procedure.
+    procedure
 
     Parameters
     ----------
-    *arrays : sequence of array-like of shape (n_samples,) or \
-            (n_samples, n_outputs)
+    *arrays : sequence of array-like
         Indexable data-structures can be arrays, lists, dataframes or scipy
         sparse matrices with consistent first dimension.
 
-    replace : bool, default=True
+    replace : boolean, optional, default=True
         Implements resampling with replacement. If False, this will implement
         (sliced) random permutations.
 
-    n_samples : int, default=None
+    n_samples : int, optional, default=None
         Number of samples to generate. If left to None this is
         automatically set to the first dimension of the arrays.
         If replace is False it should not be larger than the length of
         arrays.
 
-    random_state : int, RandomState instance or None, default=None
-        Determines random number generation for shuffling
-        the data.
-        Pass an int for reproducible results across multiple function calls.
-        See :term:`Glossary <random_state>`.
-
-    stratify : array-like of shape (n_samples,) or (n_samples, n_outputs), \
-            default=None
-        If not None, data is split in a stratified fashion, using this as
-        the class labels.
+    random_state : int, RandomState instance or None, optional (default=None)
+        If int, random_state is the seed used by the random number
+        generator; If RandomState instance, random_state is the random number
+        generator; If None, the random number generator is the RandomState
+        instance used by `np.random`.
 
     Returns
     -------
-    resampled_arrays : sequence of array-like of shape (n_samples,) or \
-            (n_samples, n_outputs)
+    resampled_arrays : sequence of indexable data-structures
         Sequence of resampled copies of the collections. The original arrays
         are not impacted.
 
@@ -488,19 +477,16 @@ def resample(*arrays,
       >>> resample(y, n_samples=2, random_state=0)
       array([0, 1])
 
-    Example using stratification::
 
-      >>> y = [0, 0, 1, 1, 1, 1, 1, 1, 1]
-      >>> resample(y, n_samples=5, replace=False, stratify=y,
-      ...          random_state=0)
-      [1, 1, 1, 0, 1]
-
-    See Also
+    See also
     --------
-    shuffle
+    :func:`sklearn.utils.shuffle`
     """
-    max_n_samples = n_samples
-    random_state = check_random_state(random_state)
+    random_state = check_random_state(options.pop('random_state', None))
+    replace = options.pop('replace', True)
+    max_n_samples = options.pop('n_samples', None)
+    if options:
+        raise ValueError("Unexpected kw arguments: %r" % options.keys())
 
     if len(arrays) == 0:
         return None
@@ -517,41 +503,12 @@ def resample(*arrays,
 
     check_consistent_length(*arrays)
 
-    if stratify is None:
-        if replace:
-            indices = random_state.randint(0, n_samples, size=(max_n_samples,))
-        else:
-            indices = np.arange(n_samples)
-            random_state.shuffle(indices)
-            indices = indices[:max_n_samples]
+    if replace:
+        indices = random_state.randint(0, n_samples, size=(max_n_samples,))
     else:
-        # Code adapted from StratifiedShuffleSplit()
-        y = check_array(stratify, ensure_2d=False, dtype=None)
-        if y.ndim == 2:
-            # for multi-label y, map each distinct row to a string repr
-            # using join because str(row) uses an ellipsis if len(row) > 1000
-            y = np.array([' '.join(row.astype('str')) for row in y])
-
-        classes, y_indices = np.unique(y, return_inverse=True)
-        n_classes = classes.shape[0]
-
-        class_counts = np.bincount(y_indices)
-
-        # Find the sorted list of instances for each class:
-        # (np.unique above performs a sort, so code is O(n logn) already)
-        class_indices = np.split(np.argsort(y_indices, kind='mergesort'),
-                                 np.cumsum(class_counts)[:-1])
-
-        n_i = _approximate_mode(class_counts, max_n_samples, random_state)
-
-        indices = []
-
-        for i in range(n_classes):
-            indices_i = random_state.choice(class_indices[i], n_i[i],
-                                            replace=replace)
-            indices.extend(indices_i)
-
-        indices = random_state.permutation(indices)
+        indices = np.arange(n_samples)
+        random_state.shuffle(indices)
+        indices = indices[:max_n_samples]
 
     # convert sparse matrices to CSR for row-based indexing
     arrays = [a.tocsr() if issparse(a) else a for a in arrays]
@@ -974,75 +931,6 @@ def is_scalar_nan(x):
     # convert from numpy.bool_ to python bool to ensure that testing
     # is_scalar_nan(x) is True does not fail.
     return bool(isinstance(x, numbers.Real) and np.isnan(x))
-
-
-def _approximate_mode(class_counts, n_draws, rng):
-    """Computes approximate mode of multivariate hypergeometric.
-
-    This is an approximation to the mode of the multivariate
-    hypergeometric given by class_counts and n_draws.
-    It shouldn't be off by more than one.
-
-    It is the mostly likely outcome of drawing n_draws many
-    samples from the population given by class_counts.
-
-    Parameters
-    ----------
-    class_counts : ndarray of int
-        Population per class.
-    n_draws : int
-        Number of draws (samples to draw) from the overall population.
-    rng : random state
-        Used to break ties.
-
-    Returns
-    -------
-    sampled_classes : ndarray of int
-        Number of samples drawn from each class.
-        np.sum(sampled_classes) == n_draws
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> from sklearn.utils import _approximate_mode
-    >>> _approximate_mode(class_counts=np.array([4, 2]), n_draws=3, rng=0)
-    array([2, 1])
-    >>> _approximate_mode(class_counts=np.array([5, 2]), n_draws=4, rng=0)
-    array([3, 1])
-    >>> _approximate_mode(class_counts=np.array([2, 2, 2, 1]),
-    ...                   n_draws=2, rng=0)
-    array([0, 1, 1, 0])
-    >>> _approximate_mode(class_counts=np.array([2, 2, 2, 1]),
-    ...                   n_draws=2, rng=42)
-    array([1, 1, 0, 0])
-    """
-    rng = check_random_state(rng)
-    # this computes a bad approximation to the mode of the
-    # multivariate hypergeometric given by class_counts and n_draws
-    continuous = n_draws * class_counts / class_counts.sum()
-    # floored means we don't overshoot n_samples, but probably undershoot
-    floored = np.floor(continuous)
-    # we add samples according to how much "left over" probability
-    # they had, until we arrive at n_samples
-    need_to_add = int(n_draws - floored.sum())
-    if need_to_add > 0:
-        remainder = continuous - floored
-        values = np.sort(np.unique(remainder))[::-1]
-        # add according to remainder, but break ties
-        # randomly to avoid biases
-        for value in values:
-            inds, = np.where(remainder == value)
-            # if we need_to_add less than what's in inds
-            # we draw randomly from them.
-            # if we need to add more, we add them all and
-            # go to the next value
-            add_now = min(len(inds), need_to_add)
-            inds = rng.choice(inds, size=add_now, replace=False)
-            floored[inds] += 1
-            need_to_add -= add_now
-            if need_to_add == 0:
-                break
-    return floored.astype(int)
 
 
 def check_matplotlib_support(caller_name):
