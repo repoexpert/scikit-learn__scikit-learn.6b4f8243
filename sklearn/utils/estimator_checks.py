@@ -1288,14 +1288,7 @@ def check_transformers_unfitted(name, transformer):
     X, y = _regression_dataset()
 
     transformer = clone(transformer)
-    with raises(
-        (AttributeError, ValueError),
-        err_msg="The unfitted "
-        f"transformer {name} does not raise an error when "
-        "transform is called. Perhaps use "
-        "check_is_fitted in transform.",
-    ):
-        transformer.transform(X)
+    assert_raises((AttributeError, ValueError), transformer.transform, X)
 
 
 def _check_transformer(name, transformer_orig, X, y):
@@ -1363,18 +1356,9 @@ def _check_transformer(name, transformer_orig, X, y):
             assert _num_samples(X_pred3) == n_samples
 
         # raises error on malformed input for transform
-        if hasattr(X, 'shape') and \
-           not _safe_tags(transformer, key="stateless") and \
-           X.ndim == 2 and X.shape[1] > 1:
-
+        if hasattr(X, 'T'):
             # If it's not an array, it does not have a 'T' property
-            with raises(
-                ValueError,
-                err_msg=f"The transformer {name} does not raise an error "
-                "when the number of features in transform is different from "
-                "the number of features in fit."
-            ):
-                transformer.transform(X[:, :-1])
+            assert_raises(ValueError, transformer.transform, X.T)
 
 
 @ignore_warnings
@@ -1497,12 +1481,7 @@ def check_estimators_empty_data_messages(name, estimator_orig):
     X_zero_samples = np.empty(0).reshape(0, 3)
     # The precise message can change depending on whether X or y is
     # validated first. Let us test the type of exception only:
-    err_msg = (
-        f"The estimator {name} does not raise an error when an "
-        "empty data is used to train. Perhaps use check_array in train."
-    )
-    with raises(ValueError, err_msg=err_msg):
-        e.fit(X_zero_samples, [])
+    assert_raises(ValueError, e.fit, X_zero_samples, [])
 
     X_zero_features = np.empty(0).reshape(12, 0)
     # the following y should be accepted by both classifiers and regressors
@@ -1651,12 +1630,7 @@ def check_estimators_partial_fit_n_features(name, estimator_orig):
     except NotImplementedError:
         return
 
-    with raises(
-        ValueError,
-        err_msg=f"The estimator {name} does not raise an error when the "
-        "number of features changes between calls to partial_fit.",
-    ):
-        estimator.partial_fit(X[:, :-1], y)
+    assert_raises(ValueError, estimator.partial_fit, X[:, :-1], y)
 
 
 @ignore_warnings(category=FutureWarning)
@@ -1875,15 +1849,7 @@ def check_classifiers_train(
 
         set_random_state(classifier)
         # raises error on malformed input for fit
-        if not tags["no_validation"]:
-            with raises(
-                ValueError,
-                err_msg=f"The classifier {name} does not raise an error when "
-                "incorrect/malformed input data for fit is passed. The number "
-                "of training examples is not the same as the number of "
-                "labels. Perhaps use check_X_y in fit.",
-            ):
-                classifier.fit(X, y[:-1])
+        assert_raises(ValueError, classifier.fit, X, y[:-1])
 
         # fit
         classifier.fit(X, y)
@@ -1913,8 +1879,7 @@ def check_classifiers_train(
                 ):
                     classifier.predict(X.reshape(-1, 1))
             else:
-                with raises(ValueError, err_msg=msg.format(name, "predict")):
-                    classifier.predict(X.T)
+                assert_raises(ValueError, classifier.predict, X.T)
         if hasattr(classifier, "decision_function"):
             try:
                 # decision_function agrees with predict
@@ -1941,11 +1906,12 @@ def check_classifiers_train(
                         ):
                             classifier.decision_function(X.reshape(-1, 1))
                     else:
-                        with raises(
-                            ValueError,
-                            err_msg=msg.format(name, "decision_function"),
-                        ):
-                            classifier.decision_function(X.T)
+                        # raises error on malformed input
+                        assert_raises(ValueError,
+                                      classifier.decision_function, X.T)
+                        # raises error on malformed input for decision_function
+                        assert_raises(ValueError,
+                                      classifier.decision_function, X.T)
             except NotImplementedError:
                 pass
 
@@ -1966,11 +1932,10 @@ def check_classifiers_train(
                     ):
                         classifier.predict_proba(X.reshape(-1, 1))
                 else:
-                    with raises(
-                        ValueError,
-                        err_msg=msg.format(name, "predict_proba"),
-                    ):
-                        classifier.predict_proba(X.T)
+                    # raises error on malformed input
+                    assert_raises(ValueError, classifier.predict_proba, X.T)
+                    # raises error on malformed input for predict_proba
+                    assert_raises(ValueError, classifier.predict_proba, X.T)
             if hasattr(classifier, "predict_log_proba"):
                 # predict_log_proba is a transformation of predict_proba
                 y_log_prob = classifier.predict_log_proba(X)
@@ -2328,14 +2293,7 @@ def check_regressors_train(
         regressor.C = 0.01
 
     # raises error on malformed input for fit
-    with raises(
-        ValueError,
-        err_msg=f"The classifier {name} does not raise an error when "
-        "incorrect/malformed input data for fit is passed. The number of "
-        "training examples is not the same as the number of labels. Perhaps "
-        "use check_X_y in fit.",
-    ):
-        regressor.fit(X, y[:-1])
+    assert_raises(ValueError, regressor.fit, X, y[:-1])
     # fit
     set_random_state(regressor)
     regressor.fit(X, y_)
