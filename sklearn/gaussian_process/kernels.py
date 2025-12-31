@@ -183,7 +183,7 @@ class Kernel(metaclass=ABCMeta):
                                " %s doesn't follow this convention."
                                % (cls, ))
         for arg in args:
-            params[arg] = getattr(self, arg)
+            params[arg] = getattr(self, arg, None)
 
         return params
 
