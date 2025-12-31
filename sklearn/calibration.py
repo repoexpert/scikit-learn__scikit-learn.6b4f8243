@@ -212,12 +212,12 @@ class CalibratedClassifierCV(ClassifierMixin,
     """
     @_deprecate_positional_args
     def __init__(self, base_estimator=None, *, method='sigmoid',
-                 cv=None, n_jobs=None, ensemble=True):
+                 cv=None, n_jobs=None):
         self.base_estimator = base_estimator
         self.method = method
         self.cv = cv
         self.n_jobs = n_jobs
-        self.ensemble = ensemble
+        self.ensemble = True
 
     def fit(self, X, y, sample_weight=None):
         """Fit the calibrated model.
