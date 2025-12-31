@@ -373,8 +373,7 @@ class BaseRandomProjection(TransformerMixin, BaseEstimator, metaclass=ABCMeta):
                     "The number of components is higher than the number of"
                     " features: n_features < n_components (%s < %s)."
                     "The dimensionality of the problem will not be reduced."
-                    % (n_features, self.n_components),
-                    DataDimensionalityWarning)
+                    % (n_features, self.n_components))
 
             self.n_components_ = self.n_components
 

@@ -783,6 +783,10 @@ def tosequence(x):
         return list(x)
 
 
+class ConvergenceWarning(Warning):
+    "Custom warning to capture convergence problems"
+
+
 def _to_object_array(sequence):
     """Convert sequence to a 1-D NumPy array of object dtype.
 
