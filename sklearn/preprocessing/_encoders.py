@@ -245,16 +245,13 @@ class OneHotEncoder(_BaseEncoder):
         (if any).
 
     drop_idx_ : array of shape (n_features,)
-        - ``drop_idx_[i]`` is the index in ``categories_[i]`` of the category
-          to be dropped for each feature.
-        - ``drop_idx_[i] = None`` if no category is to be dropped from the
-          feature with index ``i``, e.g. when `drop='if_binary'` and the
-          feature isn't binary.
-        - ``drop_idx_ = None`` if all the transformed features will be
-          retained.
+        ``drop_idx_[i]`` is the index in ``categories_[i]`` of the category to
+        be dropped for each feature.
+        ``drop_idx_[i] = -1`` if no category is to be dropped from the feature
+        with index ``i``, e.g. when `drop='if_binary'` and the feature isn't
+        binary
 
-        .. versionchanged:: 0.23
-           Added the possibility to contain `None` values.
+        ``drop_idx_ = None`` if all the transformed features will be retained.
 
     See Also
     --------
@@ -340,10 +337,10 @@ class OneHotEncoder(_BaseEncoder):
             return None
         elif isinstance(self.drop, str):
             if self.drop == 'first':
-                return np.zeros(len(self.categories_), dtype=object)
+                return np.zeros(len(self.categories_), dtype=np.int_)
             elif self.drop == 'if_binary':
-                return np.array([0 if len(cats) == 2 else None
-                                for cats in self.categories_], dtype=object)
+                return np.array([0 if len(cats) == 2 else -1
+                                for cats in self.categories_], dtype=np.int_)
             else:
                 msg = (
                     "Wrong input for parameter `drop`. Expected "
@@ -463,7 +460,7 @@ class OneHotEncoder(_BaseEncoder):
 
         n_samples, n_features = X_int.shape
 
-        if self.drop_idx_ is not None:
+        if self.drop is not None:
             to_drop = self.drop_idx_.copy()
             # We remove all the dropped categories from mask, and decrement all
             # categories that occur after them to avoid an empty column.
@@ -473,7 +470,7 @@ class OneHotEncoder(_BaseEncoder):
                 n_cats = len(cats)
 
                 # drop='if_binary' but feature isn't binary
-                if to_drop[i] is None:
+                if to_drop[i] == -1:
                     # set to cardinality to not drop from X_int
                     to_drop[i] = n_cats
                     n_values.append(n_cats)
@@ -526,14 +523,16 @@ class OneHotEncoder(_BaseEncoder):
 
         n_samples, _ = X.shape
         n_features = len(self.categories_)
-        if self.drop_idx_ is None:
+        if self.drop is None:
             n_transformed_features = sum(len(cats)
                                          for cats in self.categories_)
+        elif isinstance(self.drop, str) and self.drop == 'if_binary':
+            n_transformed_features = sum(1 if len(cats) == 2
+                                         else len(cats)
+                                         for cats in self.categories_)
         else:
-            n_transformed_features = sum(
-                len(cats) - 1 if to_drop is not None else len(cats)
-                for cats, to_drop in zip(self.categories_, self.drop_idx_)
-            )
+            n_transformed_features = sum(len(cats) - 1
+                                         for cats in self.categories_)
 
         # validate shape of passed X
         msg = ("Shape of the passed X data is not correct. Expected {0} "
@@ -549,7 +548,7 @@ class OneHotEncoder(_BaseEncoder):
         found_unknown = {}
 
         for i in range(n_features):
-            if self.drop_idx_ is None or self.drop_idx_[i] is None:
+            if self.drop is None:
                 cats = self.categories_[i]
             else:
                 cats = np.delete(self.categories_[i], self.drop_idx_[i])
@@ -628,7 +627,7 @@ class OneHotEncoder(_BaseEncoder):
         for i in range(len(cats)):
             names = [
                 input_features[i] + '_' + str(t) for t in cats[i]]
-            if self.drop_idx_ is not None and self.drop_idx_[i] is not None:
+            if self.drop is not None:
                 names.pop(self.drop_idx_[i])
             feature_names.extend(names)
 
