@@ -92,7 +92,6 @@ def _yield_checks(estimator):
     # Check that all estimator yield informative messages when
     # trained on empty datasets
     if not tags["no_validation"]:
-        yield check_complex_data
         yield check_dtype_object
         yield check_estimators_empty_data_messages
 
@@ -952,16 +951,6 @@ def check_dtype_object(name, estimator_orig):
         # data to numeric and therefore, the error will not be raised.
         # Checking for each element dtype in the input array will be costly.
         # Refer to #11401 for full discussion.
-        estimator.fit(X, y)
-
-
-def check_complex_data(name, estimator_orig):
-    # check that estimators raise an exception on providing complex data
-    X = np.random.sample(10) + 1j * np.random.sample(10)
-    X = X.reshape(-1, 1)
-    y = np.random.sample(10) + 1j * np.random.sample(10)
-    estimator = clone(estimator_orig)
-    with raises(ValueError, match="Complex data not supported"):
         estimator.fit(X, y)
 
 

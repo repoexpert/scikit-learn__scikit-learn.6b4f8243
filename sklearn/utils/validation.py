@@ -17,8 +17,6 @@ import numpy as np
 import scipy.sparse as sp
 from inspect import signature, isclass, Parameter
 
-# mypy error: Module 'numpy.core.numeric' has no attribute 'ComplexWarning'
-from numpy.core.numeric import ComplexWarning  # type: ignore
 import joblib
 
 from contextlib import suppress
@@ -394,13 +392,6 @@ def _ensure_sparse_format(spmatrix, accept_sparse, dtype, copy,
     return spmatrix
 
 
-def _ensure_no_complex_data(array):
-    if hasattr(array, 'dtype') and array.dtype is not None \
-            and hasattr(array.dtype, 'kind') and array.dtype.kind == "c":
-        raise ValueError("Complex data not supported\n"
-                         "{}\n".format(array))
-
-
 @_deprecate_positional_args
 def check_array(array, accept_sparse=False, *, accept_large_sparse=True,
                 dtype="numeric", order=None, copy=False, force_all_finite=True,
@@ -589,40 +580,12 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True,
                     "numeric type.")
 
     if sp.issparse(array):
-        _ensure_no_complex_data(array)
         array = _ensure_sparse_format(array, accept_sparse=accept_sparse,
                                       dtype=dtype, copy=copy,
                                       force_all_finite=force_all_finite,
                                       accept_large_sparse=accept_large_sparse)
     else:
-        # If np.array(..) gives ComplexWarning, then we convert the warning
-        # to an error. This is needed because specifying a non complex
-        # dtype to the function converts complex to real dtype,
-        # thereby passing the test made in the lines following the scope
-        # of warnings context manager.
-        with warnings.catch_warnings():
-            try:
-                warnings.simplefilter('error', ComplexWarning)
-                if dtype is not None and np.dtype(dtype).kind in 'iu':
-                    # Conversion float -> int should not contain NaN or
-                    # inf (numpy#14412). We cannot use casting='safe' because
-                    # then conversion float -> int would be disallowed.
-                    array = np.asarray(array, order=order)
-                    if array.dtype.kind == 'f':
-                        _assert_all_finite(array, allow_nan=False,
-                                           msg_dtype=dtype)
-                    array = array.astype(dtype, casting="unsafe", copy=False)
-                else:
-                    array = np.asarray(array, order=order, dtype=dtype)
-            except ComplexWarning as complex_warning:
-                raise ValueError("Complex data not supported\n"
-                                 "{}\n".format(array)) from complex_warning
-
-        # It is possible that the np.array(..) gave no warning. This happens
-        # when no dtype conversion happened, for example dtype = None. The
-        # result is that np.array(..) produces an array of complex dtype
-        # and we need to catch and raise exception for such cases.
-        _ensure_no_complex_data(array)
+        array = np.array(array, dtype=dtype, order=order, copy=copy)
 
         if ensure_2d:
             # If input is scalar raise error
