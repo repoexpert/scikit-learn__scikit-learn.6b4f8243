@@ -10,7 +10,7 @@ import warnings
 
 from ..exceptions import ConvergenceWarning
 from ..base import BaseEstimator, ClusterMixin
-from ..utils import as_float_array, check_random_state
+from ..utils import as_float_array, check_array
 from ..utils.deprecation import deprecated
 from ..utils.validation import check_is_fitted, _deprecate_positional_args
 from ..metrics import euclidean_distances
@@ -35,7 +35,7 @@ def _equal_similarities_and_preferences(S, preference):
 @_deprecate_positional_args
 def affinity_propagation(S, *, preference=None, convergence_iter=15,
                          max_iter=200, damping=0.5, copy=True, verbose=False,
-                         return_n_iter=False, random_state='warn'):
+                         return_n_iter=False):
     """Perform Affinity Propagation Clustering of data.
 
     Read more in the :ref:`User Guide <affinity_propagation>`.
@@ -74,14 +74,6 @@ def affinity_propagation(S, *, preference=None, convergence_iter=15,
 
     return_n_iter : bool, default=False
         Whether or not to return the number of iterations.
-
-    random_state : int, RandomState instance or None, default=0
-        Pseudo-random number generator to control the starting state.
-        Use an int for reproducible results across function calls.
-        See the :term:`Glossary <random_state>`.
-
-        .. versionadded:: 0.23
-            this parameter was previously hardcoded as 0.
 
     Returns
     -------
@@ -144,17 +136,7 @@ def affinity_propagation(S, *, preference=None, convergence_iter=15,
                     if return_n_iter
                     else (np.array([0]), np.array([0] * n_samples)))
 
-    if random_state == 'warn':
-        warnings.warn(
-            "'random_state' has been introduced in 0.23. It will be set to "
-            "None starting from 1.0 (renaming of 0.25) which means that "
-            "results will differ at every function call. Set 'random_state' "
-            "to None to silence this warning, or to 0 to keep the behavior of "
-            "versions <0.23.",
-            FutureWarning
-        )
-        random_state = 0
-    random_state = check_random_state(random_state)
+    random_state = np.random.RandomState(0)
 
     # Place preference on the diagonal of S
     S.flat[::(n_samples + 1)] = preference
@@ -295,14 +277,6 @@ class AffinityPropagation(ClusterMixin, BaseEstimator):
     verbose : bool, default=False
         Whether to be verbose.
 
-    random_state : int, RandomState instance or None, default=0
-        Pseudo-random number generator to control the starting state.
-        Use an int for reproducible results across function calls.
-        See the :term:`Glossary <random_state>`.
-
-        .. versionadded:: 0.23
-            this parameter was previously hardcoded as 0.
-
     Attributes
     ----------
     cluster_centers_indices_ : ndarray of shape (n_clusters,)
@@ -319,6 +293,23 @@ class AffinityPropagation(ClusterMixin, BaseEstimator):
 
     n_iter_ : int
         Number of iterations taken to converge.
+
+    Examples
+    --------
+    >>> from sklearn.cluster import AffinityPropagation
+    >>> import numpy as np
+    >>> X = np.array([[1, 2], [1, 4], [1, 0],
+    ...               [4, 2], [4, 4], [4, 0]])
+    >>> clustering = AffinityPropagation().fit(X)
+    >>> clustering
+    AffinityPropagation()
+    >>> clustering.labels_
+    array([0, 0, 0, 1, 1, 1])
+    >>> clustering.predict([[0, 0], [4, 4]])
+    array([0, 1])
+    >>> clustering.cluster_centers_
+    array([[1, 2],
+           [4, 2]])
 
     Notes
     -----
@@ -344,28 +335,11 @@ class AffinityPropagation(ClusterMixin, BaseEstimator):
 
     Brendan J. Frey and Delbert Dueck, "Clustering by Passing Messages
     Between Data Points", Science Feb. 2007
-
-    Examples
-    --------
-    >>> from sklearn.cluster import AffinityPropagation
-    >>> import numpy as np
-    >>> X = np.array([[1, 2], [1, 4], [1, 0],
-    ...               [4, 2], [4, 4], [4, 0]])
-    >>> clustering = AffinityPropagation(random_state=5).fit(X)
-    >>> clustering
-    AffinityPropagation(random_state=5)
-    >>> clustering.labels_
-    array([0, 0, 0, 1, 1, 1])
-    >>> clustering.predict([[0, 0], [4, 4]])
-    array([0, 1])
-    >>> clustering.cluster_centers_
-    array([[1, 2],
-           [4, 2]])
     """
     @_deprecate_positional_args
     def __init__(self, *, damping=.5, max_iter=200, convergence_iter=15,
                  copy=True, preference=None, affinity='euclidean',
-                 verbose=False, random_state='warn'):
+                 verbose=False):
 
         self.damping = damping
         self.max_iter = max_iter
@@ -374,7 +348,6 @@ class AffinityPropagation(ClusterMixin, BaseEstimator):
         self.verbose = verbose
         self.preference = preference
         self.affinity = affinity
-        self.random_state = random_state
 
     # TODO: Remove in 1.1
     # mypy error: Decorated property not supported
@@ -425,8 +398,7 @@ class AffinityPropagation(ClusterMixin, BaseEstimator):
                 self.affinity_matrix_, preference=self.preference,
                 max_iter=self.max_iter,
                 convergence_iter=self.convergence_iter, damping=self.damping,
-                copy=self.copy, verbose=self.verbose, return_n_iter=True,
-                random_state=self.random_state)
+                copy=self.copy, verbose=self.verbose, return_n_iter=True)
 
         if self.affinity != "precomputed":
             self.cluster_centers_ = X[self.cluster_centers_indices_].copy()
