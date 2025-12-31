@@ -48,8 +48,10 @@ from .metrics.pairwise import euclidean_distances
 from .utils import check_random_state
 from .utils.deprecation import deprecated
 from .utils._tags import _safe_tags
-from .utils.validation import _num_samples
-from .utils.validation import check_is_fitted
+from .utils.validation import (
+        _num_samples,
+        check_consistent_length,
+        check_is_fitted)
 from .utils.validation import check_X_y, check_array
 from .utils.validation import _deprecate_positional_args
 from .utils.multiclass import (_check_partial_fit_first_call,
@@ -113,7 +115,6 @@ def _check_estimator(estimator):
 
 
 class _ConstantPredictor(BaseEstimator):
-
     def fit(self, X, y):
         self.y_ = y
         return self
@@ -422,6 +423,7 @@ class OneVsRestClassifier(MultiOutputMixin, ClassifierMixin,
             Y /= np.sum(Y, axis=1)[:, np.newaxis]
         return Y
 
+
     @if_delegate_has_method(['_first_estimator', 'estimator'])
     def decision_function(self, X):
         """Returns the distance of each sample from the decision boundary for
@@ -705,11 +707,7 @@ class OneVsOneClassifier(MetaEstimatorMixin, ClassifierMixin, BaseEstimator):
         return self
 
     def predict(self, X):
-        """Estimate the best class label for each sample in X.
-
-        This is implemented as ``argmax(decision_function(X), axis=1)`` which
-        will return the label of the class with most votes by estimators
-        predicting the outcome of a decision for each possible class pair.
+        """Predict multi-class targets using underlying estimators.
 
         Parameters
         ----------
@@ -721,49 +719,33 @@ class OneVsOneClassifier(MetaEstimatorMixin, ClassifierMixin, BaseEstimator):
         y : numpy array of shape [n_samples]
             Predicted multi-class targets.
         """
-        Y = self.decision_function(X)
-        if self.n_classes_ == 2:
-            return self.classes_[(Y > 0).astype(int)]
-        return self.classes_[Y.argmax(axis=1)]
+        check_is_fitted(self, 'estimators_')
+        n_samples = X.shape[0]
+        n_classes = self.classes_.shape[0]
+        votes = np.zeros((n_samples, n_classes))
+        scores = np.zeros((n_samples, n_classes))
 
-    def decision_function(self, X):
-        """Decision function for the OneVsOneClassifier.
+        k = 0
+        for i in range(n_classes):
+            for j in range(i + 1, n_classes):
+                pred = self.estimators_[k].predict(X)
+                score = _predict_binary(self.estimators_[k], X)
+                scores[:, i] -= score
+                scores[:, j] += score
+                votes[pred == 0, i] += 1
+                votes[pred == 1, j] += 1
+                k += 1
 
-        The decision values for the samples are computed by adding the
-        normalized sum of pair-wise classification confidence levels to the
-        votes in order to disambiguate between the decision values when the
-        votes for all the classes are equal leading to a tie.
+        # find all places with maximum votes per sample
+        maxima = votes == np.max(votes, axis=1)[:, np.newaxis]
 
-        Parameters
-        ----------
-        X : array-like of shape (n_samples, n_features)
-
-        Returns
-        -------
-        Y : array-like of shape (n_samples, n_classes) or (n_samples,) for \
-            binary classification.
-
-            .. versionchanged:: 0.19
-                output shape changed to ``(n_samples,)`` to conform to
-                scikit-learn conventions for binary classification.
-        """
-        check_is_fitted(self)
-
-        indices = self.pairwise_indices_
-        if indices is None:
-            Xs = [X] * len(self.estimators_)
+        # if there are ties, use scores to break them
+        if np.any(maxima.sum(axis=1) > 1):
+            scores[~maxima] = -np.inf
+            prediction = scores.argmax(axis=1)
         else:
-            Xs = [X[:, idx] for idx in indices]
-
-        predictions = np.vstack([est.predict(Xi)
-                                 for est, Xi in zip(self.estimators_, Xs)]).T
-        confidences = np.vstack([_predict_binary(est, Xi)
-                                 for est, Xi in zip(self.estimators_, Xs)]).T
-        Y = _ovr_decision_function(predictions,
-                                   confidences, len(self.classes_))
-        if self.n_classes_ == 2:
-            return Y[:, 1]
-        return Y
+            prediction = votes.argmax(axis=1)
+        return self.classes_[prediction]
 
     @property
     def n_classes_(self):
