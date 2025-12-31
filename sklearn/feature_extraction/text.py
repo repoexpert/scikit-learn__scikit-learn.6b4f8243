@@ -1204,7 +1204,7 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
                                           self.fixed_vocabulary_)
 
         if self.binary:
-            X.data.fill(1)
+            spmatrix.data[:] = 1
 
         if not self.fixed_vocabulary_:
             n_doc = X.shape[0]
