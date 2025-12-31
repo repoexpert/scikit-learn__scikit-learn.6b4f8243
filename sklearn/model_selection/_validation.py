@@ -42,7 +42,7 @@ __all__ = ['cross_validate', 'cross_val_score', 'cross_val_predict',
 def cross_validate(estimator, X, y=None, *, groups=None, scoring=None, cv=None,
                    n_jobs=None, verbose=0, fit_params=None,
                    pre_dispatch='2*n_jobs', return_train_score=False,
-                   return_estimator=False, error_score=np.nan):
+                   error_score=np.nan):
     """Evaluate metric(s) by cross-validation and also record fit/score times.
 
     Read more in the :ref:`User Guide <multimetric_cross_validation>`.
@@ -142,11 +142,6 @@ def cross_validate(estimator, X, y=None, *, groups=None, scoring=None, cv=None,
         .. versionchanged:: 0.21
             Default value was changed from ``True`` to ``False``
 
-    return_estimator : bool, default=False
-        Whether to return the estimators fitted on each split.
-
-        .. versionadded:: 0.20
-
     error_score : 'raise' or numeric, default=np.nan
         Value to assign to the score if an error occurs in estimator fitting.
         If set to 'raise', the error is raised.
@@ -181,10 +176,6 @@ def cross_validate(estimator, X, y=None, *, groups=None, scoring=None, cv=None,
                 The time for scoring the estimator on the test set for each
                 cv split. (Note time for scoring on the train set is not
                 included even if ``return_train_score`` is set to ``True``
-            ``estimator``
-                The estimator objects for each cv split.
-                This is available only if ``return_estimator`` parameter
-                is set to ``True``.
 
     Examples
     --------
@@ -247,7 +238,7 @@ def cross_validate(estimator, X, y=None, *, groups=None, scoring=None, cv=None,
         delayed(_fit_and_score)(
             clone(estimator), X, y, scorers, train, test, verbose, None,
             fit_params, return_train_score=return_train_score,
-            return_times=True, return_estimator=return_estimator,
+            return_times=True,
             error_score=error_score)
         for train, test in cv.split(X, y, groups))
 
@@ -262,9 +253,6 @@ def cross_validate(estimator, X, y=None, *, groups=None, scoring=None, cv=None,
     ret = {}
     ret['fit_time'] = results["fit_time"]
     ret['score_time'] = results["score_time"]
-
-    if return_estimator:
-        ret['estimator'] = results["estimator"]
 
     test_scores_dict = _normalize_score_results(results["test_scores"])
     if return_train_score:
@@ -449,7 +437,7 @@ def cross_val_score(estimator, X, y=None, *, groups=None, scoring=None,
 def _fit_and_score(estimator, X, y, scorer, train, test, verbose,
                    parameters, fit_params, return_train_score=False,
                    return_parameters=False, return_n_test_samples=False,
-                   return_times=False, return_estimator=False,
+                   return_times=False,
                    split_progress=None, candidate_progress=None,
                    error_score=np.nan):
 
@@ -516,9 +504,6 @@ def _fit_and_score(estimator, X, y, scorer, train, test, verbose,
     return_times : bool, default=False
         Whether to return the fit/score times.
 
-    return_estimator : bool, default=False
-        Whether to return the fitted estimator.
-
     Returns
     -------
     result : dict with the following attributes
@@ -535,8 +520,6 @@ def _fit_and_score(estimator, X, y, scorer, train, test, verbose,
             Time spent for scoring in seconds.
         parameters : dict or None
             The parameters that have been evaluated.
-        estimator : estimator object
-            The fitted estimator.
         fit_failed : bool
             The estimator failed to fit.
     """
@@ -652,8 +635,6 @@ def _fit_and_score(estimator, X, y, scorer, train, test, verbose,
         result["score_time"] = score_time
     if return_parameters:
         result["parameters"] = parameters
-    if return_estimator:
-        result["estimator"] = estimator
     return result
 
 
