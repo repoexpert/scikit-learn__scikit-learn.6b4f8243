@@ -154,7 +154,7 @@ class TransformedTargetRegressor(RegressorMixin, BaseEstimator):
                               " you are sure you want to proceed regardless"
                               ", set 'check_inverse=False'", UserWarning)
 
-    def fit(self, X, y, **fit_params):
+    def fit(self, X, y, sample_weight=None):
         """Fit the model according to the given training data.
 
         Parameters
@@ -163,12 +163,12 @@ class TransformedTargetRegressor(RegressorMixin, BaseEstimator):
             Training vector, where n_samples is the number of samples and
             n_features is the number of features.
 
-        y : array-like of shape (n_samples,)
+        y : array-like, shape (n_samples,)
             Target values.
 
-        **fit_params : dict
-            Parameters passed to the ``fit`` method of the underlying
-            regressor.
+        sample_weight : array-like, shape (n_samples,) optional
+            Array of weights that are assigned to individual samples.
+            If not provided, then each sample is given unit weight.
 
 
         Returns
@@ -204,7 +204,10 @@ class TransformedTargetRegressor(RegressorMixin, BaseEstimator):
         else:
             self.regressor_ = clone(self.regressor)
 
-        self.regressor_.fit(X, y_trans, **fit_params)
+        if sample_weight is None:
+            self.regressor_.fit(X, y_trans)
+        else:
+            self.regressor_.fit(X, y_trans, sample_weight=sample_weight)
 
         return self
 
