@@ -19,7 +19,7 @@ from scipy.sparse import linalg as sp_linalg
 
 from ._base import LinearClassifierMixin, LinearModel, _rescale_data
 from ._sag import sag_solver
-from ..base import RegressorMixin, MultiOutputMixin, is_classifier
+from ..base import RegressorMixin, MultiOutputMixin
 from ..utils.extmath import safe_sparse_dot
 from ..utils.extmath import row_norms
 from ..utils import check_array
@@ -1050,26 +1050,13 @@ class _XT_CenterStackOp(sparse.linalg.LinearOperator):
         return res
 
 
-class _IdentityRegressor:
-    """Fake regressor which will directly output the prediction."""
+class _IdentityEstimator:
+    """Hack to call a scorer when we already have the predictions."""
 
     def decision_function(self, y_predict):
         return y_predict
 
     def predict(self, y_predict):
-        return y_predict
-
-
-class _IdentityClassifier(LinearClassifierMixin):
-    """Fake classifier which will directly output the prediction.
-
-    We inherit from LinearClassifierMixin to get the proper shape for the
-    output `y`.
-    """
-    def __init__(self, classes):
-        self.classes_ = classes
-
-    def decision_function(self, y_predict):
         return y_predict
 
 
@@ -1114,11 +1101,11 @@ class _RidgeGCV(LinearModel):
     https://www.mit.edu/~9.520/spring07/Classes/rlsslides.pdf
     """
     @_deprecate_positional_args
-    def __init__(self, alphas=(0.1, 1.0, 10.0), *,
+    def __init__(self, alphas=(0.1, 1.0, 10.0),
                  fit_intercept=True, normalize=False,
                  scoring=None, copy_X=True,
                  gcv_mode=None, store_cv_values=False,
-                 is_clf=False, alpha_per_target=False):
+                 alpha_per_target=False):
         self.alphas = np.asarray(alphas)
         self.fit_intercept = fit_intercept
         self.normalize = normalize
@@ -1126,7 +1113,7 @@ class _RidgeGCV(LinearModel):
         self.copy_X = copy_X
         self.gcv_mode = gcv_mode
         self.store_cv_values = store_cv_values
-        self.is_clf = is_clf
+        self.is_clf = False
         self.alpha_per_target = alpha_per_target
 
     @staticmethod
@@ -1521,47 +1508,13 @@ class _RidgeGCV(LinearModel):
                     self.cv_values_[:, i] = squared_errors.ravel()
             else:
                 predictions = y - (c / G_inverse_diag)
+                alpha_score = scorer(
+                    _IdentityEstimator(), predictions.ravel(), y.ravel())
                 if self.store_cv_values:
                     self.cv_values_[:, i] = predictions.ravel()
 
-                if self.is_clf:
-                    identity_estimator = _IdentityClassifier(
-                        classes=np.arange(n_y)
-                    )
-                    alpha_score = scorer(identity_estimator,
-                                         predictions, y.argmax(axis=1))
-                else:
-                    identity_estimator = _IdentityRegressor()
-                    if self.alpha_per_target:
-                        alpha_score = np.array([
-                            scorer(identity_estimator,
-                                   predictions[:, j], y[:, j])
-                            for j in range(n_y)
-                        ])
-                    else:
-                        alpha_score = scorer(identity_estimator,
-                                             predictions.ravel(), y.ravel())
-
-            # Keep track of the best model
-            if best_score is None:
-                # initialize
-                if self.alpha_per_target and n_y > 1:
-                    best_coef = c
-                    best_score = np.atleast_1d(alpha_score)
-                    best_alpha = np.full(n_y, alpha)
-                else:
-                    best_coef = c
-                    best_score = alpha_score
-                    best_alpha = alpha
-            else:
-                # update
-                if self.alpha_per_target and n_y > 1:
-                    to_update = alpha_score > best_score
-                    best_coef[:, to_update] = c[:, to_update]
-                    best_score[to_update] = alpha_score[to_update]
-                    best_alpha[to_update] = alpha
-                elif alpha_score > best_score:
-                    best_coef, best_score, best_alpha = c, alpha_score, alpha
+            if (best_score is None) or (alpha_score > best_score):
+                best_coef, best_score, best_alpha = c, alpha_score, alpha
 
         self.alpha_ = best_alpha
         self.best_score_ = best_score
@@ -1632,7 +1585,6 @@ class _BaseRidgeCV(LinearModel):
                                   scoring=self.scoring,
                                   gcv_mode=self.gcv_mode,
                                   store_cv_values=self.store_cv_values,
-                                  is_clf=is_classifier(self),
                                   alpha_per_target=self.alpha_per_target)
             estimator.fit(X, y, sample_weight=sample_weight)
             self.alpha_ = estimator.alpha_
@@ -1648,8 +1600,7 @@ class _BaseRidgeCV(LinearModel):
                                  " are incompatible")
             parameters = {'alpha': self.alphas}
             solver = 'sparse_cg' if sparse.issparse(X) else 'auto'
-            model = RidgeClassifier if is_classifier(self) else Ridge
-            gs = GridSearchCV(model(fit_intercept=self.fit_intercept,
+            gs = GridSearchCV(Ridge(fit_intercept=self.fit_intercept,
                                     normalize=self.normalize,
                                     solver=solver),
                               parameters, cv=cv, scoring=self.scoring)
@@ -1793,6 +1744,7 @@ class RidgeCV(MultiOutputMixin, RegressorMixin, _BaseRidgeCV):
     RidgeClassifier : Ridge classifier.
     RidgeClassifierCV : Ridge classifier with built-in cross validation.
     """
+    pass
 
 
 class RidgeClassifierCV(LinearClassifierMixin, _BaseRidgeCV):
@@ -1954,8 +1906,7 @@ class RidgeClassifierCV(LinearClassifierMixin, _BaseRidgeCV):
             sample_weight = (sample_weight *
                              compute_sample_weight(self.class_weight, y))
 
-        target = Y if self.cv is None else y
-        _BaseRidgeCV.fit(self, X, target, sample_weight=sample_weight)
+        _BaseRidgeCV.fit(self, X, Y, sample_weight=sample_weight)
         return self
 
     @property
