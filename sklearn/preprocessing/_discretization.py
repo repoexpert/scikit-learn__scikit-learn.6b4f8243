@@ -225,15 +225,6 @@ class KBinsDiscretizer(TransformerMixin, BaseEstimator):
         self.bin_edges_ = bin_edges
         self.n_bins_ = n_bins
 
-        if 'onehot' in self.encode:
-            self._encoder = OneHotEncoder(
-                categories=[np.arange(i) for i in self.n_bins_],
-                sparse=self.encode == 'onehot',
-                dtype=output_dtype)
-            # Fit the OneHotEncoder with toy datasets
-            # so that it's ready for use after the KBinsDiscretizer is fitted
-            self._encoder.fit(np.zeros((1, len(self.n_bins_))))
-
         return self
 
     def _validate_n_bins(self, n_features):
@@ -306,16 +297,9 @@ class KBinsDiscretizer(TransformerMixin, BaseEstimator):
         if self.encode == 'ordinal':
             return Xt
 
-        dtype_init = None
-        if 'onehot' in self.encode:
-            dtype_init = self._encoder.dtype
-            self._encoder.dtype = Xt.dtype
-        try:
-            Xt_enc = self._encoder.transform(Xt)
-        finally:
-            # revert the initial dtype to avoid modifying self.
-            self._encoder.dtype = dtype_init
-        return Xt_enc
+        encode_sparse = self.encode == 'onehot'
+        return OneHotEncoder(categories=[np.arange(i) for i in self.n_bins_],
+                             sparse=encode_sparse).fit_transform(Xt)
 
     def inverse_transform(self, Xt):
         """
@@ -336,8 +320,10 @@ class KBinsDiscretizer(TransformerMixin, BaseEstimator):
         """
         check_is_fitted(self)
 
-        if 'onehot' in self.encode:
-            Xt = self._encoder.inverse_transform(Xt)
+        if self.encode != 'ordinal':
+            raise ValueError("inverse_transform only supports "
+                             "'encode = ordinal'. Got encode={!r} instead."
+                             .format(self.encode))
 
         Xinv = check_array(Xt, copy=True, dtype=(np.float64, np.float32))
         n_features = self.n_bins_.shape[0]
