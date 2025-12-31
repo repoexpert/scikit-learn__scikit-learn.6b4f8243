@@ -45,7 +45,7 @@ class _BaseEncoder(TransformerMixin, BaseEstimator):
                                  force_all_finite=force_all_finite)
             if (not hasattr(X, 'dtype')
                     and np.issubdtype(X_temp.dtype, np.str_)):
-                X = check_array(X, dtype=object,
+                X = check_array(X, dtype=np.object,
                                 force_all_finite=force_all_finite)
             else:
                 X = X_temp
@@ -340,10 +340,10 @@ class OneHotEncoder(_BaseEncoder):
             return None
         elif isinstance(self.drop, str):
             if self.drop == 'first':
-                return np.zeros(len(self.categories_), dtype=object)
+                return np.zeros(len(self.categories_), dtype=np.object)
             elif self.drop == 'if_binary':
                 return np.array([0 if len(cats) == 2 else None
-                                for cats in self.categories_], dtype=object)
+                                for cats in self.categories_], dtype=np.object)
             else:
                 msg = (
                     "Wrong input for parameter `drop`. Expected "
@@ -394,7 +394,7 @@ class OneHotEncoder(_BaseEncoder):
                                 ["Category: {}, Feature: {}".format(c, v)
                                     for c, v in missing_drops])))
                 raise ValueError(msg)
-            return np.array(drop_indices, dtype=object)
+            return np.array(drop_indices, dtype=np.object)
 
     def fit(self, X, y=None):
         """
