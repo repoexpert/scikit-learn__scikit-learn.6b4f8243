@@ -847,7 +847,7 @@ def cross_val_predict(estimator, X, y=None, *, groups=None, cv=None,
     # If classification methods produce multiple columns of output,
     # we need to manually encode classes to ensure consistent column ordering.
     encode = method in ['decision_function', 'predict_proba',
-                        'predict_log_proba'] and y is not None
+                        'predict_log_proba']
     if encode:
         y = np.asarray(y)
         if y.ndim == 1:
@@ -946,11 +946,7 @@ def _fit_and_predict(estimator, X, y, train, test, verbose, fit_params,
         estimator.fit(X_train, y_train, **fit_params)
     func = getattr(estimator, method)
     predictions = func(X_test)
-
-    encode = method in ['decision_function', 'predict_proba',
-                        'predict_log_proba'] and y is not None
-
-    if encode:
+    if method in ['decision_function', 'predict_proba', 'predict_log_proba']:
         if isinstance(predictions, list):
             predictions = [_enforce_prediction_order(
                 estimator.classes_[i_label], predictions[i_label],
