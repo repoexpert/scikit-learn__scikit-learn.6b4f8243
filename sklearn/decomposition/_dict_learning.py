@@ -14,7 +14,6 @@ from scipy import linalg
 from joblib import Parallel, effective_n_jobs
 
 from ..base import BaseEstimator, TransformerMixin
-from ..utils import deprecated
 from ..utils import (check_array, check_random_state, gen_even_slices,
                      gen_batches)
 from ..utils.extmath import randomized_svd, row_norms
@@ -891,39 +890,22 @@ def dict_learning_online(X, n_components=2, *, alpha=1, n_iter=100,
         return dictionary.T
 
 
-class _BaseSparseCoding(TransformerMixin):
-    """Base class from SparseCoder and DictionaryLearning algorithms."""
-    def __init__(self, transform_algorithm, transform_n_nonzero_coefs,
-                 transform_alpha, split_sign, n_jobs, positive_code,
-                 transform_max_iter):
+class SparseCodingMixin(TransformerMixin):
+    """Sparse coding mixin"""
+
+    def _set_sparse_coding_params(self, n_components,
+                                  transform_algorithm='omp',
+                                  transform_n_nonzero_coefs=None,
+                                  transform_alpha=None, split_sign=False,
+                                  n_jobs=None, positive_code=False,
+                                  transform_max_iter=1000):
+        self.n_components = n_components
         self.transform_algorithm = transform_algorithm
         self.transform_n_nonzero_coefs = transform_n_nonzero_coefs
         self.transform_alpha = transform_alpha
-        self.transform_max_iter = transform_max_iter
         self.split_sign = split_sign
         self.n_jobs = n_jobs
         self.positive_code = positive_code
-
-    def _transform(self, X, dictionary):
-        """Private method allowing to accomodate both DictionaryLearning and
-        SparseCoder."""
-        X = self._validate_data(X, reset=False)
-
-        code = sparse_encode(
-            X, dictionary, algorithm=self.transform_algorithm,
-            n_nonzero_coefs=self.transform_n_nonzero_coefs,
-            alpha=self.transform_alpha, max_iter=self.transform_max_iter,
-            n_jobs=self.n_jobs, positive=self.positive_code)
-
-        if self.split_sign:
-            # feature vector is split into a positive and negative side
-            n_samples, n_features = code.shape
-            split_code = np.empty((n_samples, 2 * n_features))
-            split_code[:, :n_features] = np.maximum(code, 0)
-            split_code[:, n_features:] = -np.minimum(code, 0)
-            code = split_code
-
-        return code
 
     def transform(self, X):
         """Encode the data as a sparse combination of the dictionary atoms.
@@ -940,13 +922,30 @@ class _BaseSparseCoding(TransformerMixin):
         Returns
         -------
         X_new : ndarray of shape (n_samples, n_components)
-            Transformed data.
+            Transformed data
         """
         check_is_fitted(self)
-        return self._transform(X, self.components_)
+
+        X = check_array(X)
+
+        code = sparse_encode(
+            X, self.components_, algorithm=self.transform_algorithm,
+            n_nonzero_coefs=self.transform_n_nonzero_coefs,
+            alpha=self.transform_alpha, max_iter=self.transform_max_iter,
+            n_jobs=self.n_jobs, positive=self.positive_code)
+
+        if self.split_sign:
+            # feature vector is split into a positive and negative side
+            n_samples, n_features = code.shape
+            split_code = np.empty((n_samples, 2 * n_features))
+            split_code[:, :n_features] = np.maximum(code, 0)
+            split_code[:, n_features:] = -np.minimum(code, 0)
+            code = split_code
+
+        return code
 
 
-class SparseCoder(_BaseSparseCoding, BaseEstimator):
+class SparseCoder(SparseCodingMixin, BaseEstimator):
     """Sparse coding
 
     Finds a sparse representation of data against a fixed, precomputed
@@ -966,25 +965,23 @@ class SparseCoder(_BaseSparseCoding, BaseEstimator):
         normalized to unit norm.
 
     transform_algorithm : {'lasso_lars', 'lasso_cd', 'lars', 'omp', \
-            'threshold'}, default='omp'
+    'threshold'}, default='omp'
         Algorithm used to transform the data:
 
-        - `'lars'`: uses the least angle regression method
-          (`linear_model.lars_path`);
-        - `'lasso_lars'`: uses Lars to compute the Lasso solution;
-        - `'lasso_cd'`: uses the coordinate descent method to compute the
-          Lasso solution (linear_model.Lasso). `'lasso_lars'` will be faster if
-          the estimated components are sparse;
-        - `'omp'`: uses orthogonal matching pursuit to estimate the sparse
-          solution;
-        - `'threshold'`: squashes to zero all coefficients less than alpha from
-          the projection ``dictionary * X'``.
+        - lars: uses the least angle regression method (linear_model.lars_path)
+        - lasso_lars: uses Lars to compute the Lasso solution
+        - lasso_cd: uses the coordinate descent method to compute the
+          Lasso solution (linear_model.Lasso). 'lasso_lars' will be faster if
+          the estimated components are sparse.
+        - omp: uses orthogonal matching pursuit to estimate the sparse
+          solution
+        - threshold: squashes to zero all coefficients less than alpha from
+          the projection ``dictionary * X'``
 
-    transform_n_nonzero_coefs : int, default=None
+    transform_n_nonzero_coefs : int, default=0.1*n_features
         Number of nonzero coefficients to target in each column of the
         solution. This is only used by `algorithm='lars'` and `algorithm='omp'`
-        and is overridden by `alpha` in the `omp` case. If `None`, then
-        `transform_n_nonzero_coefs=int(n_features / 10)`.
+        and is overridden by `alpha` in the `omp` case.
 
     transform_alpha : float, default=None
         If `algorithm='lasso_lars'` or `algorithm='lasso_cd'`, `alpha` is the
@@ -1001,7 +998,7 @@ class SparseCoder(_BaseSparseCoding, BaseEstimator):
         its negative part and its positive part. This can improve the
         performance of downstream classifiers.
 
-    n_jobs : int, default=None
+    n_jobs : int or None, default=None
         Number of parallel jobs to run.
         ``None`` means 1 unless in a :obj:`joblib.parallel_backend` context.
         ``-1`` means using all processors. See :term:`Glossary <n_jobs>`
@@ -1021,11 +1018,7 @@ class SparseCoder(_BaseSparseCoding, BaseEstimator):
     Attributes
     ----------
     components_ : ndarray of shape (n_components, n_features)
-        The unchanged dictionary atoms.
-
-        .. deprecated:: 0.24
-           This attribute is deprecated in 0.24 and will be removed in
-           1.1 (renaming of 0.26). Use `dictionary` instead.
+        The unchanged dictionary atoms
 
     Examples
     --------
@@ -1063,15 +1056,15 @@ class SparseCoder(_BaseSparseCoding, BaseEstimator):
                  transform_n_nonzero_coefs=None, transform_alpha=None,
                  split_sign=False, n_jobs=None, positive_code=False,
                  transform_max_iter=1000):
-        super().__init__(
-            transform_algorithm, transform_n_nonzero_coefs,
-            transform_alpha, split_sign, n_jobs, positive_code,
-            transform_max_iter
-        )
-        self.dictionary = dictionary
+        self._set_sparse_coding_params(dictionary.shape[0],
+                                       transform_algorithm,
+                                       transform_n_nonzero_coefs,
+                                       transform_alpha, split_sign, n_jobs,
+                                       positive_code, transform_max_iter)
+        self.components_ = dictionary
 
     def fit(self, X, y=None):
-        """Do nothing and return the estimator unchanged.
+        """Do nothing and return the estimator unchanged
 
         This method is just there to implement the usual API and hence
         work in pipelines.
@@ -1085,48 +1078,16 @@ class SparseCoder(_BaseSparseCoding, BaseEstimator):
         Returns
         -------
         self : object
+            Returns the object itself
         """
         return self
 
-    @deprecated("The attribute 'components_' is deprecated "  # type: ignore
-                "in 0.24 and will be removed in 1.1 (renaming of 0.26). Use "
-                "the 'dictionary' instead.")
-    @property
-    def components_(self):
-        return self.dictionary
-
-    def transform(self, X, y=None):
-        """Encode the data as a sparse combination of the dictionary atoms.
-
-        Coding method is determined by the object parameter
-        `transform_algorithm`.
-
-        Parameters
-        ----------
-        X : ndarray of shape (n_samples, n_features)
-            Test data to be transformed, must have the same number of
-            features as the data used to train the model.
-
-        Returns
-        -------
-        X_new : ndarray of shape (n_samples, n_components)
-            Transformed data.
-        """
-        return super()._transform(X, self.dictionary)
-
-    def _more_tags(self):
-        return {"requires_fit": False}
-
-    @property
-    def n_components_(self):
-        return self.dictionary.shape[0]
-
     @property
     def n_features_in_(self):
-        return self.dictionary.shape[1]
+        return self.components_.shape[1]
 
 
-class DictionaryLearning(_BaseSparseCoding, BaseEstimator):
+class DictionaryLearning(SparseCodingMixin, BaseEstimator):
     """Dictionary learning
 
     Finds a dictionary (a set of atoms) that can best be used to represent data
@@ -1301,11 +1262,10 @@ class DictionaryLearning(_BaseSparseCoding, BaseEstimator):
                  split_sign=False, random_state=None, positive_code=False,
                  positive_dict=False, transform_max_iter=1000):
 
-        super().__init__(
-            transform_algorithm, transform_n_nonzero_coefs,
-            transform_alpha, split_sign, n_jobs, positive_code,
-            transform_max_iter
-        )
+        self._set_sparse_coding_params(n_components, transform_algorithm,
+                                       transform_n_nonzero_coefs,
+                                       transform_alpha, split_sign, n_jobs,
+                                       positive_code, transform_max_iter)
         self.n_components = n_components
         self.alpha = alpha
         self.max_iter = max_iter
@@ -1358,7 +1318,7 @@ class DictionaryLearning(_BaseSparseCoding, BaseEstimator):
         return self
 
 
-class MiniBatchDictionaryLearning(_BaseSparseCoding, BaseEstimator):
+class MiniBatchDictionaryLearning(SparseCodingMixin, BaseEstimator):
     """Mini-batch dictionary learning
 
     Finds a dictionary (a set of atoms) that can best be used to represent data
@@ -1543,10 +1503,10 @@ class MiniBatchDictionaryLearning(_BaseSparseCoding, BaseEstimator):
                  positive_code=False, positive_dict=False,
                  transform_max_iter=1000):
 
-        super().__init__(
-            transform_algorithm, transform_n_nonzero_coefs, transform_alpha,
-            split_sign, n_jobs, positive_code, transform_max_iter
-        )
+        self._set_sparse_coding_params(n_components, transform_algorithm,
+                                       transform_n_nonzero_coefs,
+                                       transform_alpha, split_sign, n_jobs,
+                                       positive_code, transform_max_iter)
         self.n_components = n_components
         self.alpha = alpha
         self.n_iter = n_iter
