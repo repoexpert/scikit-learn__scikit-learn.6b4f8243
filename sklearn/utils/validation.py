@@ -493,191 +493,43 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True,
     # function returns
     array_orig = array
 
-    # store whether originally we wanted numeric dtype
-    dtype_numeric = isinstance(dtype, str) and dtype == "numeric"
-
-    dtype_orig = getattr(array, "dtype", None)
-    if not hasattr(dtype_orig, 'kind'):
-        # not a data type (e.g. a column named dtype in a pandas DataFrame)
-        dtype_orig = None
-
-    # check if the object contains several dtypes (typically a pandas
-    # DataFrame), and store them. If not, store None.
-    dtypes_orig = None
-    has_pd_integer_array = False
-    if hasattr(array, "dtypes") and hasattr(array.dtypes, '__array__'):
-        # throw warning if columns are sparse. If all columns are sparse, then
-        # array.sparse exists and sparsity will be perserved (later).
-        with suppress(ImportError):
-            from pandas.api.types import is_sparse
-            if (not hasattr(array, 'sparse') and
-                    array.dtypes.apply(is_sparse).any()):
-                warnings.warn(
-                    "pandas.DataFrame with sparse columns found."
-                    "It will be converted to a dense numpy array."
-                )
-
-        dtypes_orig = list(array.dtypes)
-        # pandas boolean dtype __array__ interface coerces bools to objects
-        for i, dtype_iter in enumerate(dtypes_orig):
-            if dtype_iter.kind == 'b':
-                dtypes_orig[i] = np.dtype(object)
-            elif dtype_iter.name.startswith(("Int", "UInt")):
-                # name looks like an Integer Extension Array, now check for
-                # the dtype
-                with suppress(ImportError):
-                    from pandas import (Int8Dtype, Int16Dtype,
-                                        Int32Dtype, Int64Dtype,
-                                        UInt8Dtype, UInt16Dtype,
-                                        UInt32Dtype, UInt64Dtype)
-                    if isinstance(dtype_iter, (Int8Dtype, Int16Dtype,
-                                               Int32Dtype, Int64Dtype,
-                                               UInt8Dtype, UInt16Dtype,
-                                               UInt32Dtype, UInt64Dtype)):
-                        has_pd_integer_array = True
-
-        if all(isinstance(dtype, np.dtype) for dtype in dtypes_orig):
-            dtype_orig = np.result_type(*dtypes_orig)
-
-    if dtype_numeric:
-        if dtype_orig is not None and dtype_orig.kind == "O":
-            # if input is object, convert to float.
-            dtype = np.float64
-        else:
-            dtype = None
-
-    if isinstance(dtype, (list, tuple)):
-        if dtype_orig is not None and dtype_orig in dtype:
-            # no dtype conversion required
-            dtype = None
-        else:
-            # dtype conversion required. Let's select the first element of the
-            # list of accepted types.
-            dtype = dtype[0]
-
-    if has_pd_integer_array:
-        # If there are any pandas integer extension arrays,
-        array = array.astype(dtype)
-
-    if force_all_finite not in (True, False, 'allow-nan'):
-        raise ValueError('force_all_finite should be a bool or "allow-nan"'
-                         '. Got {!r} instead'.format(force_all_finite))
-
-    if estimator is not None:
-        if isinstance(estimator, str):
-            estimator_name = estimator
-        else:
-            estimator_name = estimator.__class__.__name__
-    else:
-        estimator_name = "Estimator"
-    context = " by %s" % estimator_name if estimator is not None else ""
-
-    # When all dataframe columns are sparse, convert to a sparse array
-    if hasattr(array, 'sparse') and array.ndim > 1:
-        # DataFrame.sparse only supports `to_coo`
-        array = array.sparse.to_coo()
-        if array.dtype == np.dtype('object'):
-            unique_dtypes = set(
-                [dt.subtype.name for dt in array_orig.dtypes]
-            )
-            if len(unique_dtypes) > 1:
-                raise ValueError(
-                    "Pandas DataFrame with mixed sparse extension arrays "
-                    "generated a sparse matrix with object dtype which "
-                    "can not be converted to a scipy sparse matrix."
-                    "Sparse extension arrays should all have the same "
-                    "numeric type.")
-
     if sp.issparse(array):
-        _ensure_no_complex_data(array)
-        array = _ensure_sparse_format(array, accept_sparse=accept_sparse,
-                                      dtype=dtype, copy=copy,
-                                      force_all_finite=force_all_finite,
-                                      accept_large_sparse=accept_large_sparse)
+        if dtype == "numeric":
+            dtype = None
+        array = _ensure_sparse_format(array, accept_sparse, dtype, order,
+                                      copy, force_all_finite)
     else:
-        # If np.array(..) gives ComplexWarning, then we convert the warning
-        # to an error. This is needed because specifying a non complex
-        # dtype to the function converts complex to real dtype,
-        # thereby passing the test made in the lines following the scope
-        # of warnings context manager.
-        with warnings.catch_warnings():
-            try:
-                warnings.simplefilter('error', ComplexWarning)
-                if dtype is not None and np.dtype(dtype).kind in 'iu':
-                    # Conversion float -> int should not contain NaN or
-                    # inf (numpy#14412). We cannot use casting='safe' because
-                    # then conversion float -> int would be disallowed.
-                    array = np.asarray(array, order=order)
-                    if array.dtype.kind == 'f':
-                        _assert_all_finite(array, allow_nan=False,
-                                           msg_dtype=dtype)
-                    array = array.astype(dtype, casting="unsafe", copy=False)
-                else:
-                    array = np.asarray(array, order=order, dtype=dtype)
-            except ComplexWarning as complex_warning:
-                raise ValueError("Complex data not supported\n"
-                                 "{}\n".format(array)) from complex_warning
-
-        # It is possible that the np.array(..) gave no warning. This happens
-        # when no dtype conversion happened, for example dtype = None. The
-        # result is that np.array(..) produces an array of complex dtype
-        # and we need to catch and raise exception for such cases.
-        _ensure_no_complex_data(array)
-
         if ensure_2d:
-            # If input is scalar raise error
-            if array.ndim == 0:
-                raise ValueError(
-                    "Expected 2D array, got scalar array instead:\narray={}.\n"
-                    "Reshape your data either using array.reshape(-1, 1) if "
-                    "your data has a single feature or array.reshape(1, -1) "
-                    "if it contains a single sample.".format(array))
-            # If input is 1D raise error
-            if array.ndim == 1:
-                raise ValueError(
-                    "Expected 2D array, got 1D array instead:\narray={}.\n"
-                    "Reshape your data either using array.reshape(-1, 1) if "
-                    "your data has a single feature or array.reshape(1, -1) "
-                    "if it contains a single sample.".format(array))
-
-        # make sure we actually converted to numeric:
-        if dtype_numeric and array.dtype.kind in "OUSV":
-            warnings.warn(
-                "Arrays of bytes/strings is being converted to decimal "
-                "numbers if dtype='numeric'. This behavior is deprecated in "
-                "0.24 and will be removed in 1.1 (renaming of 0.26). Please "
-                "convert your data to numeric values explicitly instead.",
-                FutureWarning, stacklevel=2
-            )
-            try:
-                array = array.astype(np.float64)
-            except ValueError as e:
-                raise ValueError(
-                    "Unable to convert array of bytes/strings "
-                    "into decimal numbers with dtype='numeric'") from e
+            array = np.atleast_2d(array)
+        if dtype == "numeric":
+            if hasattr(array, "dtype") and array.dtype.kind == "O":
+                # if input is object, convert to float.
+                dtype = np.float64
+            else:
+                dtype = None
+        array = np.array(array, dtype=dtype, order=order, copy=copy)
         if not allow_nd and array.ndim >= 3:
-            raise ValueError("Found array with dim %d. %s expected <= 2."
-                             % (array.ndim, estimator_name))
+            raise ValueError("Found array with dim %d. Expected <= 2" %
+                             array.ndim)
 
         if force_all_finite:
-            _assert_all_finite(array,
-                               allow_nan=force_all_finite == 'allow-nan')
+            _assert_all_finite(array)
 
+    shape_repr = _shape_repr(array.shape)
     if ensure_min_samples > 0:
         n_samples = _num_samples(array)
         if n_samples < ensure_min_samples:
-            raise ValueError("Found array with %d sample(s) (shape=%s) while a"
-                             " minimum of %d is required%s."
-                             % (n_samples, array.shape, ensure_min_samples,
-                                context))
+            raise ValueError("Found array with %d sample(s) (%s) while a"
+                             " minimum of %d is required."
+                             % (n_samples, shape_repr, ensure_min_samples))
+
 
     if ensure_min_features > 0 and array.ndim == 2:
         n_features = array.shape[1]
         if n_features < ensure_min_features:
-            raise ValueError("Found array with %d feature(s) (shape=%s) while"
-                             " a minimum of %d is required%s."
-                             % (n_features, array.shape, ensure_min_features,
-                                context))
+            raise ValueError("Found array with %d feature(s) (%s) while"
+                             " a minimum of %d is required."
+                             % (n_features, shape_repr, ensure_min_features))
 
     if copy and np.may_share_memory(array, array_orig):
         array = np.array(array, dtype=dtype, order=order)
