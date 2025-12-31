@@ -385,8 +385,6 @@ class BernoulliRBM(TransformerMixin, BaseEstimator):
         return {
             '_xfail_checks': {
                 'check_methods_subset_invariance':
-                'fails for the decision_function method',
-                'check_methods_sample_order_invariance':
-                'fails for the score_samples method',
+                'fails for the decision_function method'
             }
         }
