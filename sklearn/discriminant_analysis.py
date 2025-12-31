@@ -68,7 +68,7 @@ def _cov(X, shrinkage=None, covariance_estimator=None):
                 X = sc.fit_transform(X)
                 s = ledoit_wolf(X)[0]
                 # rescale
-                s = sc.scale_[:, np.newaxis] * s * sc.scale_[np.newaxis, :]
+                s = sc.std_[:, np.newaxis] * s * sc.std_[np.newaxis, :]
             elif shrinkage == 'empirical':
                 s = empirical_covariance(X)
             else:
