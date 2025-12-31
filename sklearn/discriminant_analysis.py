@@ -359,8 +359,8 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
         self.covariance_ = _class_cov(X, y, self.priors_, shrinkage,
                                       covariance_estimator)
         self.coef_ = linalg.lstsq(self.covariance_, self.means_.T)[0].T
-        self.intercept_ = (-0.5 * np.diag(np.dot(self.means_, self.coef_.T)) +
-                           np.log(self.priors_))
+        self.intercept_ = (-0.5 * np.diag(np.dot(self.means_, self.coef_.T))
+                           + np.log(self.priors_))
 
     def _solve_eigen(self, X, y, shrinkage,
                      covariance_estimator):
@@ -417,14 +417,14 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
         Sb = St - Sw  # between scatter
 
         evals, evecs = linalg.eigh(Sb, Sw)
-        self.explained_variance_ratio_ = np.sort(evals / np.sum(evals)
-                                                 )[::-1][:self._max_components]
+        self.explained_variance_ratio_ = np.sort(evals / np.sum(evals))[::-1]
         evecs = evecs[:, np.argsort(evals)[::-1]]  # sort eigenvectors
+        evecs /= np.apply_along_axis(np.linalg.norm, 0, evecs)
 
         self.scalings_ = evecs
         self.coef_ = np.dot(self.means_, evecs).dot(evecs.T)
-        self.intercept_ = (-0.5 * np.diag(np.dot(self.means_, self.coef_.T)) +
-                           np.log(self.priors_))
+        self.intercept_ = (-0.5 * np.diag(np.dot(self.means_, self.coef_.T))
+                           + np.log(self.priors_))
 
     def _solve_svd(self, X, y):
         """SVD solver.
@@ -478,12 +478,12 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
         _, S, Vt = linalg.svd(X, full_matrices=0)
 
         self.explained_variance_ratio_ = (S**2 / np.sum(
-            S**2))[:self._max_components]
+                S**2))[:self.n_components]
         rank = np.sum(S > self.tol * S[0])
         self.scalings_ = np.dot(scalings, Vt.T[:, :rank])
         coef = np.dot(self.means_ - self.xbar_, self.scalings_)
-        self.intercept_ = (-0.5 * np.sum(coef ** 2, axis=1) +
-                           np.log(self.priors_))
+        self.intercept_ = (-0.5 * np.sum(coef ** 2, axis=1)
+                           + np.log(self.priors_))
         self.coef_ = np.dot(coef, self.scalings_.T)
         self.intercept_ -= np.dot(self.xbar_, self.coef_.T)
 
@@ -527,20 +527,6 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
             warnings.warn("The priors do not sum to 1. Renormalizing",
                           UserWarning)
             self.priors_ = self.priors_ / self.priors_.sum()
-
-        # Maximum number of components no matter what n_components is
-        # specified:
-        max_components = min(len(self.classes_) - 1, X.shape[1])
-
-        if self.n_components is None:
-            self._max_components = max_components
-        else:
-            if self.n_components > max_components:
-                raise ValueError(
-                    "n_components cannot be larger than min(n_features, "
-                    "n_classes - 1)."
-                )
-            self._max_components = self.n_components
 
         if self.solver == 'svd':
             if self.shrinkage is not None:
@@ -592,7 +578,9 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
         elif self.solver == 'eigen':
             X_new = np.dot(X, self.scalings_)
 
-        return X_new[:, :self._max_components]
+        n_components = X.shape[1] if self.n_components is None \
+            else self.n_components
+        return X_new[:, :n_components]
 
     def predict_proba(self, X):
         """Estimate probability.
