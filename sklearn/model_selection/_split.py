@@ -51,7 +51,7 @@ class BaseCrossValidator(metaclass=ABCMeta):
 
     Implementations must define `_iter_test_masks` or `_iter_test_indices`.
     """
-    def split(self, X, y=None, groups=None):
+    def split(self, X, y=None, labels=None):
         """Generate indices to split data into training and test set.
 
         Parameters
@@ -63,7 +63,7 @@ class BaseCrossValidator(metaclass=ABCMeta):
         y : array-like of shape (n_samples,)
             The target variable for supervised learning problems.
 
-        groups : array-like of shape (n_samples,), default=None
+        labels : array-like of shape (n_samples,), default=None
             Group labels for the samples used while splitting the dataset into
             train/test set.
 
@@ -75,9 +75,9 @@ class BaseCrossValidator(metaclass=ABCMeta):
         test : ndarray
             The testing set indices for that split.
         """
-        X, y, groups = indexable(X, y, groups)
+        X, y, labels = indexable(X, y, labels)
         indices = np.arange(_num_samples(X))
-        for test_index in self._iter_test_masks(X, y, groups):
+        for test_index in self._iter_test_masks(X, y, labels):
             train_index = indices[np.logical_not(test_index)]
             test_index = indices[test_index]
             yield train_index, test_index
