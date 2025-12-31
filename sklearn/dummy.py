@@ -306,7 +306,6 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
 
             elif self._strategy == "stratified":
                 out = rs.multinomial(1, class_prior_[k], size=n_samples)
-                out = out.astype(np.float64)
 
             elif self._strategy == "uniform":
                 out = np.ones((n_samples, n_classes_[k]), dtype=np.float64)
