@@ -27,7 +27,7 @@ from .base import BaseEstimator, ClassifierMixin
 from .preprocessing import binarize
 from .preprocessing import LabelBinarizer
 from .preprocessing import label_binarize
-from .utils import check_X_y, check_array, deprecated
+from .utils import check_X_y, check_array
 from .utils.extmath import safe_sparse_dot
 from .utils.multiclass import _check_partial_fit_first_call
 from .utils.validation import check_is_fitted, check_non_negative, column_or_1d
@@ -646,21 +646,18 @@ class _BaseDiscreteNB(_BaseNB):
         self.feature_count_ = np.zeros((n_effective_classes, n_features),
                                        dtype=np.float64)
 
-    # mypy error: Decorated property not supported
-    @deprecated("Attribute coef_ was deprecated in "  # type: ignore
-                "version 0.24 and will be removed in 1.1 (renaming of 0.26).")
-    @property
-    def coef_(self):
+    # XXX The following is a stopgap measure; we need to set the dimensions
+    # of class_log_prior_ and feature_log_prob_ correctly.
+    def _get_coef(self):
         return (self.feature_log_prob_[1:]
                 if len(self.classes_) == 2 else self.feature_log_prob_)
 
-    # mypy error: Decorated property not supported
-    @deprecated("Attribute intercept_ was deprecated in "  # type: ignore
-                "version 0.24 and will be removed in 1.1 (renaming of 0.26).")
-    @property
-    def intercept_(self):
+    def _get_intercept(self):
         return (self.class_log_prior_[1:]
                 if len(self.classes_) == 2 else self.class_log_prior_)
+
+    coef_ = property(_get_coef)
+    intercept_ = property(_get_intercept)
 
     def _more_tags(self):
         return {'poor_score': True}
@@ -707,10 +704,6 @@ class MultinomialNB(_BaseDiscreteNB):
         Mirrors ``feature_log_prob_`` for interpreting `MultinomialNB`
         as a linear model.
 
-        .. deprecated:: 0.24
-            ``coef_`` is deprecated in 0.24 and will be removed in 1.1
-            (renaming of 0.26).
-
     feature_count_ : ndarray of shape (n_classes, n_features)
         Number of samples encountered for each (class, feature)
         during fitting. This value is weighted by the sample weight when
@@ -723,10 +716,6 @@ class MultinomialNB(_BaseDiscreteNB):
     intercept_ : ndarray of shape (n_classes,)
         Mirrors ``class_log_prior_`` for interpreting `MultinomialNB`
         as a linear model.
-
-        .. deprecated:: 0.24
-            ``intercept_`` is deprecated in 0.24 and will be removed in 1.1
-            (renaming of 0.26).
 
     n_features_ : int
         Number of features of each sample.
@@ -831,10 +820,6 @@ class ComplementNB(_BaseDiscreteNB):
         Mirrors ``feature_log_prob_`` for interpreting `ComplementNB`
         as a linear model.
 
-        .. deprecated:: 0.24
-            ``coef_`` is deprecated in 0.24 and will be removed in 1.1
-            (renaming of 0.26).
-
     feature_all_ : ndarray of shape (n_features,)
         Number of samples encountered for each feature during fitting. This
         value is weighted by the sample weight when provided.
@@ -849,10 +834,6 @@ class ComplementNB(_BaseDiscreteNB):
     intercept_ : ndarray of shape (n_classes,)
         Mirrors ``class_log_prior_`` for interpreting `ComplementNB`
         as a linear model.
-
-        .. deprecated:: 0.24
-            ``coef_`` is deprecated in 0.24 and will be removed in 1.1
-            (renaming of 0.26).
 
     n_features_ : int
         Number of features of each sample.
