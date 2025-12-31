@@ -65,14 +65,13 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
             well, to indicate to drop the columns or to pass them through
             untransformed, respectively.
         columns :  str, array-like of str, int, array-like of int, \
-                array-like of bool, slice or callable
+                array-like of bool, slice
             Indexes the data on its second axis. Integers are interpreted as
             positional columns, while strings can reference DataFrame columns
             by name.  A scalar string or int should be used where
             ``transformer`` expects X to be a 1d array-like (vector),
             otherwise a 2d array will be passed to the transformer.
-            A callable is passed the input data `X` and can return any of the
-            above. To select multiple columns by name or dtype, you can use
+            To select multiple columns by name or dtype, you can use
             :obj:`make_column_selector`.
 
     remainder : {'drop', 'passthrough'} or estimator, default='drop'
@@ -300,8 +299,6 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
         """
         columns = []
         for _, _, column in self.transformers:
-            if callable(column):
-                column = column(X)
             columns.append(column)
         self._columns = columns
 
