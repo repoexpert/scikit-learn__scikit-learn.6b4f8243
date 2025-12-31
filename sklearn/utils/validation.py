@@ -308,73 +308,47 @@ def _ensure_sparse_format(spmatrix, accept_sparse, dtype, copy,
 
     Parameters
     ----------
-    spmatrix : sparse matrix
+    spmatrix : scipy sparse matrix
         Input to validate and convert.
 
-    accept_sparse : str, bool or list/tuple of str
+    accept_sparse : string, list of string or None (default=None)
         String[s] representing allowed sparse matrix formats ('csc',
-        'csr', 'coo', 'dok', 'bsr', 'lil', 'dia'). If the input is sparse but
-        not in the allowed format, it will be converted to the first listed
-        format. True allows the input to be any format. False means
-        that a sparse matrix input will raise an error.
+        'csr', 'coo', 'dok', 'bsr', 'lil', 'dia'). None means that sparse
+        matrix input will raise an error.  If the input is sparse but not in
+        the allowed format, it will be converted to the first listed format.
 
-    dtype : str, type or None
+    dtype : string, type or None (default=none)
         Data type of result. If None, the dtype of the input is preserved.
 
-    copy : bool
+    copy : boolean (default=False)
         Whether a forced copy will be triggered. If copy=False, a copy might
         be triggered by a conversion.
 
-    force_all_finite : bool or 'allow-nan'
-        Whether to raise an error on np.inf, np.nan, pd.NA in X. The
-        possibilities are:
-
-        - True: Force all values of X to be finite.
-        - False: accepts np.inf, np.nan, pd.NA in X.
-        - 'allow-nan': accepts only np.nan and pd.NA values in X. Values cannot
-          be infinite.
-
-        .. versionadded:: 0.20
-           ``force_all_finite`` accepts the string ``'allow-nan'``.
-
-        .. versionchanged:: 0.23
-           Accepts `pd.NA` and converts it into `np.nan`
+    force_all_finite : boolean (default=True)
+        Whether to raise an error on np.inf and np.nan in X.
 
     Returns
     -------
-    spmatrix_converted : sparse matrix.
+    spmatrix_converted : scipy sparse matrix.
         Matrix that is ensured to have an allowed type.
     """
+    if accept_sparse in [None, False]:
+        raise TypeError('A sparse matrix was passed, but dense '
+                        'data is required. Use X.toarray() to '
+                        'convert to a dense numpy array.')
     if dtype is None:
         dtype = spmatrix.dtype
 
     changed_format = False
 
-    if isinstance(accept_sparse, str):
-        accept_sparse = [accept_sparse]
-
     # Indices dtype validation
     _check_large_sparse(spmatrix, accept_large_sparse)
 
-    if accept_sparse is False:
-        raise TypeError('A sparse matrix was passed, but dense '
-                        'data is required. Use X.toarray() to '
-                        'convert to a dense numpy array.')
-    elif isinstance(accept_sparse, (list, tuple)):
-        if len(accept_sparse) == 0:
-            raise ValueError("When providing 'accept_sparse' "
-                             "as a tuple or list, it must contain at "
-                             "least one string value.")
-        # ensure correct sparse format
-        if spmatrix.format not in accept_sparse:
-            # create new with correct sparse
-            spmatrix = spmatrix.asformat(accept_sparse[0])
-            changed_format = True
-    elif accept_sparse is not True:
-        # any other type
-        raise ValueError("Parameter 'accept_sparse' should be a string, "
-                         "boolean or list of strings. You provided "
-                         "'accept_sparse={}'.".format(accept_sparse))
+    if (isinstance(accept_sparse, (list, tuple))
+            and spmatrix.format not in accept_sparse):
+        # create new with correct sparse
+        spmatrix = spmatrix.asformat(accept_sparse[0])
+        changed_format = True
 
     if dtype != spmatrix.dtype:
         # convert dtype
@@ -402,7 +376,7 @@ def _ensure_no_complex_data(array):
 
 
 @_deprecate_positional_args
-def check_array(array, accept_sparse=False, *, accept_large_sparse=True,
+def check_array(array, accept_sparse=None, *, accept_large_sparse=True,
                 dtype="numeric", order=None, copy=False, force_all_finite=True,
                 ensure_2d=True, allow_nd=False, ensure_min_samples=1,
                 ensure_min_features=1, estimator=None):
@@ -418,12 +392,11 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True,
     array : object
         Input object to check / convert.
 
-    accept_sparse : str, bool or list/tuple of str, default=False
+    accept_sparse : string, list of string or None (default=None)
         String[s] representing allowed sparse matrix formats, such as 'csc',
-        'csr', etc. If the input is sparse but not in the allowed format,
-        it will be converted to the first listed format. True allows the input
-        to be any format. False means that a sparse matrix input will
-        raise an error.
+        'csr', etc.  None means that sparse matrix input will raise an error.
+        If the input is sparse but not in the allowed format, it will be
+        converted to the first listed format.
 
     accept_large_sparse : bool, default=True
         If a CSR, CSC, COO or BSR sparse matrix is supplied and accepted by
@@ -492,6 +465,9 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True,
     # store reference to original array to check if copy is needed when
     # function returns
     array_orig = array
+
+    if isinstance(accept_sparse, str):
+        accept_sparse = [accept_sparse]
 
     # store whether originally we wanted numeric dtype
     dtype_numeric = isinstance(dtype, str) and dtype == "numeric"
@@ -705,7 +681,7 @@ def _check_large_sparse(X, accept_large_sparse=False):
 
 
 @_deprecate_positional_args
-def check_X_y(X, y, accept_sparse=False, *, accept_large_sparse=True,
+def check_X_y(X, y, accept_sparse=None, *, accept_large_sparse=True,
               dtype="numeric", order=None, copy=False, force_all_finite=True,
               ensure_2d=True, allow_nd=False, multi_output=False,
               ensure_min_samples=1, ensure_min_features=1, y_numeric=False,
@@ -727,12 +703,11 @@ def check_X_y(X, y, accept_sparse=False, *, accept_large_sparse=True,
     y : {ndarray, list, sparse matrix}
         Labels.
 
-    accept_sparse : str, bool or list of str, default=False
+    accept_sparse : string, list of string or None (default=None)
         String[s] representing allowed sparse matrix formats, such as 'csc',
-        'csr', etc. If the input is sparse but not in the allowed format,
-        it will be converted to the first listed format. True allows the input
-        to be any format. False means that a sparse matrix input will
-        raise an error.
+        'csr', etc.  None means that sparse matrix input will raise an error.
+        If the input is sparse but not in the allowed format, it will be
+        converted to the first listed format.
 
     accept_large_sparse : bool, default=True
         If a CSR, CSC, COO or BSR sparse matrix is supplied and accepted by
