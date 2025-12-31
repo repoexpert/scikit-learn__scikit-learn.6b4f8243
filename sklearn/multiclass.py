@@ -892,7 +892,7 @@ class OutputCodeClassifier(MetaEstimatorMixin, ClassifierMixin, BaseEstimator):
         """
         X, y = self._validate_data(X, y, accept_sparse=True)
         if self.code_size <= 0:
-            raise ValueError("code_size should be greater than 0, got {0}"
+            raise ValueError("code_size should be greater than 0, got {1}"
                              "".format(self.code_size))
 
         _check_estimator(self.estimator)
