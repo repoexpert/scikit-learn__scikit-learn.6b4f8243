@@ -265,8 +265,8 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
                 # skip in case of 'drop'
                 if trans == 'passthrough':
                     trans = FunctionTransformer(
-                        accept_sparse=True, check_inverse=False
-                    )
+                        validate=False, accept_sparse=True,
+                        check_inverse=False)
                 elif trans == 'drop':
                     continue
                 elif _is_empty_column_selection(column):
