@@ -65,6 +65,12 @@ def lars_path(
         Input data. Note that if X is None then the Gram matrix must be
         specified, i.e., cannot be None or False.
 
+        .. deprecated:: 0.21
+
+           The use of ``X`` is ``None`` in combination with ``Gram`` is not
+           ``None`` will be removed in v0.23. Use :func:`lars_path_gram`
+           instead.
+
     y : None or array-like of shape (n_samples,)
         Input targets.
 
@@ -78,6 +84,11 @@ def lars_path(
         Precomputed Gram matrix (X' * X), if ``'auto'``, the Gram
         matrix is precomputed from the given X, if there are more samples
         than features.
+
+        .. deprecated:: 0.21
+
+           The use of ``X`` is ``None`` in combination with ``Gram`` is not
+           None will be removed in v0.23. Use :func:`lars_path_gram` instead.
 
     max_iter : int, default=500
         Maximum number of iterations to perform, set to infinity for no limit.
@@ -164,10 +175,9 @@ def lars_path(
 
     """
     if X is None and Gram is not None:
-        raise ValueError(
-            'X cannot be None if Gram is not None'
-            'Use lars_path_gram to avoid passing X and y.'
-        )
+        warnings.warn('Use lars_path_gram to avoid passing X and y. '
+                      'The current option will be removed in v0.23.',
+                      FutureWarning)
     return _lars_path_solver(
         X=X, y=y, Xy=Xy, Gram=Gram, n_samples=None, max_iter=max_iter,
         alpha_min=alpha_min, method=method, copy_X=copy_X,
