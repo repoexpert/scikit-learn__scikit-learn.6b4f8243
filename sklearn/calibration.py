@@ -31,7 +31,7 @@ from .utils import (
 )
 from .utils.multiclass import check_classification_targets
 from .utils.fixes import delayed
-from .utils.validation import check_is_fitted, check_consistent_length
+from .utils.validation import check_is_fitted
 from .utils.validation import _check_sample_weight
 from .pipeline import Pipeline
 from .isotonic import IsotonicRegression

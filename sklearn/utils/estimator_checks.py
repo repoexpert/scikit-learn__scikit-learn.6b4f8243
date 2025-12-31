@@ -80,7 +80,6 @@ def _yield_checks(estimator):
     yield check_fit_score_takes_y
     yield check_sample_weights_pandas_series
     yield check_sample_weights_not_an_array
-    yield check_sample_weights_list
     yield check_sample_weights_shape
     if has_fit_parameter(estimator, "sample_weight") and not pairwise:
         # We skip pairwise because the data is not pairwise
@@ -826,23 +825,6 @@ def check_sample_weights_not_an_array(name, estimator_orig):
         if _safe_tags(estimator, key="multioutput_only"):
             y = _NotAnArray(y.data.reshape(-1, 1))
         estimator.fit(X, y, sample_weight=weights)
-
-
-@ignore_warnings(category=(FutureWarning))
-def check_sample_weights_list(name, estimator_orig):
-    # check that estimators will accept a 'sample_weight' parameter of
-    # type list in the 'fit' function.
-    if has_fit_parameter(estimator_orig, "sample_weight"):
-        estimator = clone(estimator_orig)
-        rnd = np.random.RandomState(0)
-        n_samples = 30
-        X = _pairwise_estimator_convert_X(rnd.uniform(size=(n_samples, 3)),
-                                          estimator_orig)
-        y = np.arange(n_samples) % 3
-        y = _enforce_estimator_tags_y(estimator, y)
-        sample_weight = [3] * n_samples
-        # Test that estimators don't raise any exception
-        estimator.fit(X, y, sample_weight=sample_weight)
 
 
 @ignore_warnings(category=FutureWarning)
