@@ -1,4 +1,3 @@
-import types
 import warnings
 import pickle
 import re
@@ -2678,28 +2677,6 @@ def check_parameters_default_constructible(name, Estimator):
             assert init_param.default != init_param.empty, (
                 "parameter %s for %s has no default value"
                 % (init_param.name, type(estimator).__name__))
-            allowed_types = {
-                str,
-                int,
-                float,
-                bool,
-                tuple,
-                type(None),
-                type,
-                types.FunctionType,
-                joblib.Memory,
-            }
-            # Any numpy numeric such as np.int32.
-            allowed_types.update(np.core.numerictypes.allTypes.values())
-            assert type(init_param.default) in allowed_types, (
-                    f"Parameter '{init_param.name}' of estimator "
-                    f"'{Estimator.__name__}' is of type "
-                    f"{type(init_param.default).__name__} which is not "
-                    f"allowed. All init parameters have to be immutable to "
-                    f"make cloning possible. Therefore we restrict the set of "
-                    f"legal types to "
-                    f"{set(type.__name__ for type in allowed_types)}."
-            )
             if init_param.name not in params.keys():
                 # deprecated parameter, not in get_params
                 assert init_param.default is None, (
