@@ -75,14 +75,14 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
             above. To select multiple columns by name or dtype, you can use
             :obj:`make_column_selector`.
 
-    remainder : {'drop', 'passthrough'} or estimator, default='drop'
-        By default, only the specified columns in `transformers` are
-        transformed and combined in the output, and the non-specified
-        columns are dropped. (default of ``'drop'``).
-        By specifying ``remainder='passthrough'``, all remaining columns that
-        were not specified in `transformers` will be automatically passed
-        through. This subset of columns is concatenated with the output of
-        the transformers.
+    remainder : {'passthrough', 'drop'} or estimator, default 'passthrough'
+        By default, all remaining columns that were not specified in
+        `transformers` will be automatically passed through (default of
+        ``'passthrough'``). This subset of columns is concatenated with the
+        output of the transformers.
+        By using ``remainder='drop'``, only the specified columns in
+        `transformers` are transformed and combined in the output, and the
+        non-specified columns are dropped.
         By setting ``remainder`` to be an estimator, the remaining
         non-specified columns will use the ``remainder`` estimator. The
         estimator must support :term:`fit` and :term:`transform`.
@@ -172,20 +172,12 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
     """
     _required_parameters = ['transformers']
 
-    @_deprecate_positional_args
-    def __init__(self,
-                 transformers, *,
-                 remainder='drop',
-                 sparse_threshold=0.3,
-                 n_jobs=None,
-                 transformer_weights=None,
-                 verbose=False):
+    def __init__(self, transformers, remainder='passthrough', n_jobs=1,
+                 transformer_weights=None):
         self.transformers = transformers
         self.remainder = remainder
-        self.sparse_threshold = sparse_threshold
         self.n_jobs = n_jobs
         self.transformer_weights = transformer_weights
-        self.verbose = verbose
 
     @property
     def _transformers(self):
@@ -657,11 +649,7 @@ def _get_transformer_list(estimators):
     return transformer_list
 
 
-def make_column_transformer(*transformers,
-                            remainder='drop',
-                            sparse_threshold=0.3,
-                            n_jobs=None,
-                            verbose=False):
+def make_column_transformer(*transformers, **kwargs):
     """Construct a ColumnTransformer from the given transformers.
 
     This is a shorthand for the ColumnTransformer constructor; it does not
@@ -738,21 +726,29 @@ def make_column_transformer(*transformers,
     >>> from sklearn.preprocessing import StandardScaler, OneHotEncoder
     >>> from sklearn.compose import make_column_transformer
     >>> make_column_transformer(
-    ...     (StandardScaler(), ['numerical_column']),
-    ...     (OneHotEncoder(), ['categorical_column']))
-    ColumnTransformer(transformers=[('standardscaler', StandardScaler(...),
-                                     ['numerical_column']),
-                                    ('onehotencoder', OneHotEncoder(...),
-                                     ['categorical_column'])])
+    ...     (['numerical_column'], StandardScaler()),
+    ...     (['categorical_column'], OneHotEncoder()))
+    ...     # doctest: +NORMALIZE_WHITESPACE +ELLIPSIS
+    ColumnTransformer(n_jobs=1, remainder='passthrough',
+             transformer_weights=None,
+             transformers=[('standardscaler',
+                            StandardScaler(...),
+                            ['numerical_column']),
+                           ('onehotencoder',
+                            OneHotEncoder(...),
+                            ['categorical_column'])])
 
     """
+    n_jobs = kwargs.pop('n_jobs', 1)
+    remainder = kwargs.pop('remainder', 'passthrough')
+    if kwargs:
+        raise TypeError('Unknown keyword arguments: "{}"'
+                        .format(list(kwargs.keys())[0]))
     # transformer_weights keyword is not passed through because the user
     # would need to know the automatically generated names of the transformers
     transformer_list = _get_transformer_list(transformers)
     return ColumnTransformer(transformer_list, n_jobs=n_jobs,
-                             remainder=remainder,
-                             sparse_threshold=sparse_threshold,
-                             verbose=verbose)
+                             remainder=remainder)
 
 
 class make_column_selector:
