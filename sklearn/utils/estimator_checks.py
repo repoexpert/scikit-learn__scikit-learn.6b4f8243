@@ -2638,7 +2638,7 @@ def check_parameters_default_constructible(name, Estimator):
     Estimator = Estimator.__class__
 
     with ignore_warnings(category=FutureWarning):
-        estimator = _construct_instance(Estimator)
+        estimator = _construct_instance(Estimator),
         # test cloning
         clone(estimator)
         # test __repr__
