@@ -639,24 +639,9 @@ class StratifiedKFold(_BaseKFold):
     def _make_test_folds(self, X, y=None):
         rng = check_random_state(self.random_state)
         y = np.asarray(y)
-        type_of_target_y = type_of_target(y)
-        allowed_target_types = ('binary', 'multiclass')
-        if type_of_target_y not in allowed_target_types:
-            raise ValueError(
-                'Supported target types are: {}. Got {!r} instead.'.format(
-                    allowed_target_types, type_of_target_y))
-
-        y = column_or_1d(y)
-
-        _, y_idx, y_inv = np.unique(y, return_index=True, return_inverse=True)
-        # y_inv encodes y according to lexicographic order. We invert y_idx to
-        # map the classes so that they are encoded by order of appearance:
-        # 0 represents the first label appearing in y, 1 the second, etc.
-        _, class_perm = np.unique(y_idx, return_inverse=True)
-        y_encoded = class_perm[y_inv]
-
-        n_classes = len(y_idx)
-        y_counts = np.bincount(y_encoded)
+        n_samples = y.shape[0]
+        unique_y, y_inversed = np.unique(y, return_inverse=True)
+        y_counts = np.bincount(y_inversed)
         min_groups = np.min(y_counts)
         if np.all(self.n_splits > y_counts):
             raise ValueError("n_splits=%d cannot be greater than the"
@@ -670,23 +655,23 @@ class StratifiedKFold(_BaseKFold):
         # Determine the optimal number of samples from each class in each fold,
         # using round robin over the sorted y. (This can be done direct from
         # counts, but that code is unreadable.)
-        y_order = np.sort(y_encoded)
+        y_order = np.sort(y_inversed)
         allocation = np.asarray(
-            [np.bincount(y_order[i::self.n_splits], minlength=n_classes)
+            [np.bincount(y_order[i::self.n_splits], minlength=len(unique_y))
              for i in range(self.n_splits)])
 
         # To maintain the data order dependencies as best as possible within
         # the stratification constraint, we assign samples from each class in
         # blocks (and then mess that up when shuffle=True).
         test_folds = np.empty(len(y), dtype='i')
-        for k in range(n_classes):
+        for k in range(len(unique_y)):
             # since the kth column of allocation stores the number of samples
             # of class k in each test set, this generates blocks of fold
             # indices corresponding to the allocation for class k.
             folds_for_class = np.arange(self.n_splits).repeat(allocation[:, k])
             if self.shuffle:
                 rng.shuffle(folds_for_class)
-            test_folds[y_encoded == k] = folds_for_class
+            test_folds[y_inversed == k] = folds_for_class
         return test_folds
 
     def _iter_test_masks(self, X, y=None, groups=None):
