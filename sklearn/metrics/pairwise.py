@@ -20,7 +20,6 @@ from scipy.sparse import issparse
 from joblib import Parallel, effective_n_jobs
 
 from ..utils.validation import _num_samples
-from ..utils.validation import check_non_negative
 from ..utils import check_array
 from ..utils import gen_even_slices
 from ..utils import gen_batches, get_chunk_n_rows
@@ -1782,10 +1781,6 @@ def pairwise_distances(X, Y=None, metric="euclidean", *, n_jobs=None,
     if metric == "precomputed":
         X, _ = check_pairwise_arrays(X, Y, precomputed=True,
                                      force_all_finite=force_all_finite)
-
-        whom = ("`pairwise_distances`. Precomputed distance "
-                " need to have non-negative values.")
-        check_non_negative(X, whom=whom)
         return X
     elif metric in PAIRWISE_DISTANCE_FUNCTIONS:
         func = PAIRWISE_DISTANCE_FUNCTIONS[metric]

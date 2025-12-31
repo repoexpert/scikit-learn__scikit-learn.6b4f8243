@@ -1053,18 +1053,8 @@ def check_non_negative(X, whom):
     whom : str
         Who passed X to this function.
     """
-    # avoid X.min() on sparse matrix since it also sorts the indices
-    if sp.issparse(X):
-        if X.format in ['lil', 'dok']:
-            X = X.tocsr()
-        if X.data.size == 0:
-            X_min = 0
-        else:
-            X_min = X.data.min()
-    else:
-        X_min = X.min()
-
-    if X_min < 0:
+    X = X.data if sp.issparse(X) else X
+    if (X < 0).any():
         raise ValueError("Negative values in data passed to %s" % whom)
 
 
