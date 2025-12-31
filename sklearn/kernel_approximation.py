@@ -534,7 +534,7 @@ class AdditiveChi2Sampler(TransformerMixin, BaseEstimator):
                 raise ValueError("If sample_steps is not in [1, 2, 3],"
                                  " you need to provide sample_interval")
         else:
-            self.sample_interval_ = self.sample_interval
+            self.sample_interval_ = self.interval
         return self
 
     def transform(self, X):
