@@ -363,8 +363,10 @@ class BaseEstimator:
 
         if n_features != self.n_features_in_:
             raise ValueError(
-                f"X has {n_features} features, but {self.__class__.__name__} "
-                f"is expecting {self.n_features_in_} features as input.")
+                'X has {} features, but this {} is expecting {} features '
+                'as input.'.format(n_features, self.__class__.__name__,
+                                   self.n_features_in_)
+            )
 
     def _validate_data(self, X, y='no_validation', reset=True,
                        validate_separately=False, **check_params):
