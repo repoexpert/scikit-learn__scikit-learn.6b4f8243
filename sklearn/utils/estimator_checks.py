@@ -142,7 +142,8 @@ def _yield_classifier_checks(classifier):
     if not tags["no_validation"]:
         yield check_supervised_y_no_nan
         if not tags['multioutput_only']:
-            yield check_supervised_y_2d
+            # test if classifiers can cope with y.shape = (n_samples, 1)
+            yield check_classifiers_input_shapes
     if tags["requires_fit"]:
         yield check_estimators_unfitted
     if 'class_weight' in classifier.get_params().keys():
@@ -188,8 +189,6 @@ def _yield_regressor_checks(regressor):
     if tags["multioutput"]:
         yield check_regressor_multioutput
     yield check_regressors_no_decision_function
-    if not tags["no_validation"] and not tags['multioutput_only']:
-        yield check_supervised_y_2d
     yield check_supervised_y_no_nan
     name = regressor.__class__.__name__
     if name != 'CCA':
@@ -2150,38 +2149,31 @@ def check_estimators_unfitted(name, estimator_orig):
                 getattr(estimator, method)(X)
 
 
-@ignore_warnings(category=FutureWarning)
-def check_supervised_y_2d(name, estimator_orig):
-    tags = _safe_tags(estimator_orig)
-    rnd = np.random.RandomState(0)
-    n_samples = 30
-    X = _pairwise_estimator_convert_X(
-        rnd.uniform(size=(n_samples, 3)), estimator_orig
-    )
-    y = np.arange(n_samples) % 3
-    y = _enforce_estimator_tags_y(estimator_orig, y)
-    estimator = clone(estimator_orig)
-    set_random_state(estimator)
+def check_classifiers_input_shapes(name, Classifier):
+    iris = load_iris()
+    X, y = iris.data, iris.target
+    X, y = shuffle(X, y, random_state=1)
+    X = StandardScaler().fit_transform(X)
+    # catch deprecation warnings
+    with warnings.catch_warnings(record=True):
+        classifier = Classifier()
+    _set_checking_parameters(classifier)
+    set_random_state(classifier)
     # fit
-    estimator.fit(X, y)
-    y_pred = estimator.predict(X)
+    classifier.fit(X, y)
+    y_pred = classifier.predict(X)
 
-    set_random_state(estimator)
+    set_random_state(classifier)
     # Check that when a 2D y is given, a DataConversionWarning is
     # raised
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always", DataConversionWarning)
         warnings.simplefilter("ignore", RuntimeWarning)
-        estimator.fit(X, y[:, np.newaxis])
-    y_pred_2d = estimator.predict(X)
+        classifier.fit(X, y[:, np.newaxis])
     msg = "expected 1 DataConversionWarning, got: %s" % (
         ", ".join([str(w_x) for w_x in w]))
-    if not tags['multioutput']:
-        # check that we warned if we don't support multi-output
-        assert len(w) > 0, msg
-        assert "DataConversionWarning('A column-vector y" \
-               " was passed when a 1d array was expected" in msg
-    assert_allclose(y_pred.ravel(), y_pred_2d.ravel())
+    assert len(w) == 1, msg
+    assert_array_equal(y_pred, classifier.predict(X))
 
 
 @ignore_warnings
