@@ -199,29 +199,6 @@ class OneHotEncoder(_BaseEncoder):
 
         .. versionadded:: 0.20
 
-    drop : {'first', 'if_binary'} or a array-like of shape (n_features,), \
-            default=None
-        Specifies a methodology to use to drop one of the categories per
-        feature. This is useful in situations where perfectly collinear
-        features cause problems, such as when feeding the resulting data
-        into a neural network or an unregularized regression.
-
-        However, dropping one category breaks the symmetry of the original
-        representation and can therefore induce a bias in downstream models,
-        for instance for penalized linear classification or regression models.
-
-        - None : retain all features (the default).
-        - 'first' : drop the first category in each feature. If only one
-          category is present, the feature will be dropped entirely.
-        - 'if_binary' : drop the first category in each feature with two
-          categories. Features with 1 or more than 2 categories are
-          left intact.
-        - array : ``drop[i]`` is the category in feature ``X[:, i]`` that
-          should be dropped.
-
-        .. versionchanged:: 0.23
-           Added option 'if_binary'.
-
     sparse : bool, default=True
         Will return sparse matrix if set True else will return an array.
 
@@ -241,20 +218,7 @@ class OneHotEncoder(_BaseEncoder):
     categories_ : list of arrays
         The categories of each feature determined during fitting
         (in order of the features in X and corresponding with the output
-        of ``transform``). This includes the category specified in ``drop``
-        (if any).
-
-    drop_idx_ : array of shape (n_features,)
-        - ``drop_idx_[i]`` is the index in ``categories_[i]`` of the category
-          to be dropped for each feature.
-        - ``drop_idx_[i] = None`` if no category is to be dropped from the
-          feature with index ``i``, e.g. when `drop='if_binary'` and the
-          feature isn't binary.
-        - ``drop_idx_ = None`` if all the transformed features will be
-          retained.
-
-        .. versionchanged:: 0.23
-           Added the possibility to contain `None` values.
+        of ``transform``).
 
     See Also
     --------
@@ -294,107 +258,21 @@ class OneHotEncoder(_BaseEncoder):
     >>> enc.get_feature_names(['gender', 'group'])
     array(['gender_Female', 'gender_Male', 'group_1', 'group_2', 'group_3'],
       dtype=object)
-
-    One can always drop the first column for each feature:
-
-    >>> drop_enc = OneHotEncoder(drop='first').fit(X)
-    >>> drop_enc.categories_
-    [array(['Female', 'Male'], dtype=object), array([1, 2, 3], dtype=object)]
-    >>> drop_enc.transform([['Female', 1], ['Male', 2]]).toarray()
-    array([[0., 0., 0.],
-           [1., 1., 0.]])
-
-    Or drop a column for feature only having 2 categories:
-
-    >>> drop_binary_enc = OneHotEncoder(drop='if_binary').fit(X)
-    >>> drop_binary_enc.transform([['Female', 1], ['Male', 2]]).toarray()
-    array([[0., 1., 0., 0.],
-           [1., 0., 1., 0.]])
     """
 
     @_deprecate_positional_args
-    def __init__(self, *, categories='auto', drop=None, sparse=True,
+    def __init__(self, *, categories='auto', sparse=True,
                  dtype=np.float64, handle_unknown='error'):
         self.categories = categories
         self.sparse = sparse
         self.dtype = dtype
         self.handle_unknown = handle_unknown
-        self.drop = drop
 
     def _validate_keywords(self):
         if self.handle_unknown not in ('error', 'ignore'):
             msg = ("handle_unknown should be either 'error' or 'ignore', "
                    "got {0}.".format(self.handle_unknown))
             raise ValueError(msg)
-        # If we have both dropped columns and ignored unknown
-        # values, there will be ambiguous cells. This creates difficulties
-        # in interpreting the model.
-        if self.drop is not None and self.handle_unknown != 'error':
-            raise ValueError(
-                "`handle_unknown` must be 'error' when the drop parameter is "
-                "specified, as both would create categories that are all "
-                "zero.")
-
-    def _compute_drop_idx(self):
-        if self.drop is None:
-            return None
-        elif isinstance(self.drop, str):
-            if self.drop == 'first':
-                return np.zeros(len(self.categories_), dtype=object)
-            elif self.drop == 'if_binary':
-                return np.array([0 if len(cats) == 2 else None
-                                for cats in self.categories_], dtype=object)
-            else:
-                msg = (
-                    "Wrong input for parameter `drop`. Expected "
-                    "'first', 'if_binary', None or array of objects, got {}"
-                    )
-                raise ValueError(msg.format(type(self.drop)))
-
-        else:
-            try:
-                self.drop = np.asarray(self.drop, dtype=object)
-                droplen = len(self.drop)
-            except (ValueError, TypeError):
-                msg = (
-                    "Wrong input for parameter `drop`. Expected "
-                    "'first', 'if_binary', None or array of objects, got {}"
-                    )
-                raise ValueError(msg.format(type(self.drop)))
-            if droplen != len(self.categories_):
-                msg = ("`drop` should have length equal to the number "
-                       "of features ({}), got {}")
-                raise ValueError(msg.format(len(self.categories_),
-                                            len(self.drop)))
-            missing_drops = []
-            drop_indices = []
-            for col_idx, (val, cat_list) in enumerate(zip(self.drop,
-                                                          self.categories_)):
-                if not is_scalar_nan(val):
-                    drop_idx = np.where(cat_list == val)[0]
-                    if drop_idx.size:  # found drop idx
-                        drop_indices.append(drop_idx[0])
-                    else:
-                        missing_drops.append((col_idx, val))
-                    continue
-
-                # val is nan, find nan in categories manually
-                for cat_idx, cat in enumerate(cat_list):
-                    if is_scalar_nan(cat):
-                        drop_indices.append(cat_idx)
-                        break
-                else:  # loop did not break thus drop is missing
-                    missing_drops.append((col_idx, val))
-
-            if any(missing_drops):
-                msg = ("The following categories were supposed to be "
-                       "dropped, but were not found in the training "
-                       "data.\n{}".format(
-                           "\n".join(
-                                ["Category: {}, Feature: {}".format(c, v)
-                                    for c, v in missing_drops])))
-                raise ValueError(msg)
-            return np.array(drop_indices, dtype=object)
 
     def fit(self, X, y=None):
         """
@@ -416,7 +294,6 @@ class OneHotEncoder(_BaseEncoder):
         self._validate_keywords()
         self._fit(X, handle_unknown=self.handle_unknown,
                   force_all_finite='allow-nan')
-        self.drop_idx_ = self._compute_drop_idx()
         return self
 
     def fit_transform(self, X, y=None):
@@ -463,28 +340,7 @@ class OneHotEncoder(_BaseEncoder):
 
         n_samples, n_features = X_int.shape
 
-        if self.drop_idx_ is not None:
-            to_drop = self.drop_idx_.copy()
-            # We remove all the dropped categories from mask, and decrement all
-            # categories that occur after them to avoid an empty column.
-            keep_cells = X_int != to_drop
-            n_values = []
-            for i, cats in enumerate(self.categories_):
-                n_cats = len(cats)
-
-                # drop='if_binary' but feature isn't binary
-                if to_drop[i] is None:
-                    # set to cardinality to not drop from X_int
-                    to_drop[i] = n_cats
-                    n_values.append(n_cats)
-                else:  # dropped
-                    n_values.append(n_cats - 1)
-
-            to_drop = to_drop.reshape(1, -1)
-            X_int[X_int > to_drop] -= 1
-            X_mask &= keep_cells
-        else:
-            n_values = [len(cats) for cats in self.categories_]
+        n_values = [len(cats) for cats in self.categories_]
 
         mask = X_mask.ravel()
         feature_indices = np.cumsum([0] + n_values)
@@ -526,14 +382,8 @@ class OneHotEncoder(_BaseEncoder):
 
         n_samples, _ = X.shape
         n_features = len(self.categories_)
-        if self.drop_idx_ is None:
-            n_transformed_features = sum(len(cats)
-                                         for cats in self.categories_)
-        else:
-            n_transformed_features = sum(
-                len(cats) - 1 if to_drop is not None else len(cats)
-                for cats, to_drop in zip(self.categories_, self.drop_idx_)
-            )
+        n_transformed_features = sum(len(cats)
+                                     for cats in self.categories_)
 
         # validate shape of passed X
         msg = ("Shape of the passed X data is not correct. Expected {0} "
@@ -549,19 +399,9 @@ class OneHotEncoder(_BaseEncoder):
         found_unknown = {}
 
         for i in range(n_features):
-            if self.drop_idx_ is None or self.drop_idx_[i] is None:
-                cats = self.categories_[i]
-            else:
-                cats = np.delete(self.categories_[i], self.drop_idx_[i])
+            cats = self.categories_[i]
             n_categories = len(cats)
 
-            # Only happens if there was a column with a unique
-            # category. In this case we just fill the column with this
-            # unique category value.
-            if n_categories == 0:
-                X_tr[:, i] = self.categories_[i][self.drop_idx_[i]]
-                j += n_categories
-                continue
             sub = X[:, j:j + n_categories]
             # for sparse X argmax returns 2D matrix, ensure 1D array
             labels = np.asarray(sub.argmax(axis=1)).flatten()
@@ -571,20 +411,6 @@ class OneHotEncoder(_BaseEncoder):
                 # ignored unknown categories: we have a row of all zero
                 if unknown.any():
                     found_unknown[i] = unknown
-            else:
-                dropped = np.asarray(sub.sum(axis=1) == 0).flatten()
-                if dropped.any():
-                    if self.drop_idx_ is None:
-                        all_zero_samples = np.flatnonzero(dropped)
-                        raise ValueError(
-                            f"Samples {all_zero_samples} can not be inverted "
-                            "when drop=None and handle_unknown='error' "
-                            "because they contain all zeros")
-                    # we can safely assume that all of the nulls in each column
-                    # are the dropped value
-                    X_tr[dropped, i] = self.categories_[i][
-                        self.drop_idx_[i]
-                    ]
 
             j += n_categories
 
@@ -628,8 +454,6 @@ class OneHotEncoder(_BaseEncoder):
         for i in range(len(cats)):
             names = [
                 input_features[i] + '_' + str(t) for t in cats[i]]
-            if self.drop_idx_ is not None and self.drop_idx_[i] is not None:
-                names.pop(self.drop_idx_[i])
             feature_names.extend(names)
 
         return np.array(feature_names, dtype=object)
