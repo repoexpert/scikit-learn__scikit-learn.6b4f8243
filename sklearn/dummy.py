@@ -1,6 +1,5 @@
 # Author: Mathieu Blondel <mathieu@mblondel.org>
 #         Arnaud Joly <a.joly@ulg.ac.be>
-#         Maheshakya Wijewardena <maheshakya.10@cse.mrt.ac.lk>
 # License: BSD 3 clause
 
 import warnings
@@ -388,183 +387,73 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
         return super().score(X, y, sample_weight)
 
 
-class DummyRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
+class DummyRegressor(BaseEstimator, RegressorMixin):
     """
-    DummyRegressor is a regressor that makes predictions using
-    simple rules.
+    DummyRegressor is a regressor that always predicts the mean of the training
+    targets.
 
     This regressor is useful as a simple baseline to compare with other
     (real) regressors. Do not use it for real problems.
 
-    Read more in the :ref:`User Guide <dummy_estimators>`.
-
-    .. versionadded:: 0.13
-
-    Parameters
-    ----------
-    strategy : {"mean", "median", "quantile", "constant"}, default="mean"
-        Strategy to use to generate predictions.
-
-        * "mean": always predicts the mean of the training set
-        * "median": always predicts the median of the training set
-        * "quantile": always predicts a specified quantile of the training set,
-          provided with the quantile parameter.
-        * "constant": always predicts a constant value that is provided by
-          the user.
-
-    constant : int or float or array-like of shape (n_outputs,), default=None
-        The explicit constant as predicted by the "constant" strategy. This
-        parameter is useful only for the "constant" strategy.
-
-    quantile : float in [0.0, 1.0], default=None
-        The quantile to predict using the "quantile" strategy. A quantile of
-        0.5 corresponds to the median, while 0.0 to the minimum and 1.0 to the
-        maximum.
-
     Attributes
     ----------
-    constant_ : ndarray of shape (1, n_outputs)
-        Mean or median or quantile of the training targets or constant value
-        given by the user.
+    `y_mean_` : float or array of shape [n_outputs]
+        Mean of the training targets.
 
-    n_outputs_ : int
+    `n_outputs_` : int,
         Number of outputs.
 
-    Examples
-    --------
-    >>> import numpy as np
-    >>> from sklearn.dummy import DummyRegressor
-    >>> X = np.array([1.0, 2.0, 3.0, 4.0])
-    >>> y = np.array([2.0, 3.0, 5.0, 10.0])
-    >>> dummy_regr = DummyRegressor(strategy="mean")
-    >>> dummy_regr.fit(X, y)
-    DummyRegressor()
-    >>> dummy_regr.predict(X)
-    array([5., 5., 5., 5.])
-    >>> dummy_regr.score(X, y)
-    0.0
+    `output_2d_` : bool,
+        True if the output at fit is 2d, else false.
     """
-    @_deprecate_positional_args
-    def __init__(self, *, strategy="mean", constant=None, quantile=None):
-        self.strategy = strategy
-        self.constant = constant
-        self.quantile = quantile
 
-    def fit(self, X, y, sample_weight=None):
+    def fit(self, X, y):
         """Fit the random regressor.
 
         Parameters
         ----------
-        X : array-like of shape (n_samples, n_features)
+        X : array-like, shape = [n_samples, n_features]
             Training data.
 
-        y : array-like of shape (n_samples,) or (n_samples, n_outputs)
+        y : array-like, shape = [n_samples] or [n_samples, n_outputs]
             Target values.
-
-        sample_weight : array-like of shape (n_samples,), default=None
-            Sample weights.
 
         Returns
         -------
         self : object
+            Returns self.
         """
-        allowed_strategies = ("mean", "median", "quantile", "constant")
-        if self.strategy not in allowed_strategies:
-            raise ValueError("Unknown strategy type: %s, expected one of %s."
-                             % (self.strategy, allowed_strategies))
-
-        y = check_array(y, ensure_2d=False)
-        self.n_features_in_ = None  # No input validation is done for X
-        if len(y) == 0:
-            raise ValueError("y must not be empty.")
-
-        if y.ndim == 1:
-            y = np.reshape(y, (-1, 1))
-        self.n_outputs_ = y.shape[1]
-
-        check_consistent_length(X, y, sample_weight)
-
-        if sample_weight is not None:
-            sample_weight = _check_sample_weight(sample_weight, X)
-
-        if self.strategy == "mean":
-            self.constant_ = np.average(y, axis=0, weights=sample_weight)
-
-        elif self.strategy == "median":
-            if sample_weight is None:
-                self.constant_ = np.median(y, axis=0)
-            else:
-                self.constant_ = [_weighted_percentile(y[:, k], sample_weight,
-                                                       percentile=50.)
-                                  for k in range(self.n_outputs_)]
-
-        elif self.strategy == "quantile":
-            if self.quantile is None or not np.isscalar(self.quantile):
-                raise ValueError("Quantile must be a scalar in the range "
-                                 "[0.0, 1.0], but got %s." % self.quantile)
-
-            percentile = self.quantile * 100.0
-            if sample_weight is None:
-                self.constant_ = np.percentile(y, axis=0, q=percentile)
-            else:
-                self.constant_ = [_weighted_percentile(y[:, k], sample_weight,
-                                                       percentile=percentile)
-                                  for k in range(self.n_outputs_)]
-
-        elif self.strategy == "constant":
-            if self.constant is None:
-                raise TypeError("Constant target value has to be specified "
-                                "when the constant strategy is used.")
-
-            self.constant = check_array(self.constant,
-                                        accept_sparse=['csr', 'csc', 'coo'],
-                                        ensure_2d=False, ensure_min_samples=0)
-
-            if self.n_outputs_ != 1 and self.constant.shape[0] != y.shape[1]:
-                raise ValueError(
-                    "Constant target value should have "
-                    "shape (%d, 1)." % y.shape[1])
-
-            self.constant_ = self.constant
-
-        self.constant_ = np.reshape(self.constant_, (1, -1))
+        y = safe_asarray(y)
+        self.y_mean_ = np.reshape(np.mean(y, axis=0), (1, -1))
+        self.n_outputs_ = np.size(self.y_mean_)  # y.shape[1] is not safe
+        self.output_2d_ = (y.ndim == 2)
         return self
 
-    def predict(self, X, return_std=False):
+    def predict(self, X):
         """
         Perform classification on test vectors X.
 
         Parameters
         ----------
-        X : array-like of shape (n_samples, n_features)
+        X : array-like, shape = [n_samples, n_features]
             Test data.
-
-        return_std : bool, default=False
-            Whether to return the standard deviation of posterior prediction.
-            All zeros in this case.
-
-            .. versionadded:: 0.20
 
         Returns
         -------
-        y : array-like of shape (n_samples,) or (n_samples, n_outputs)
+        y : array, shape = [n_samples]  or [n_samples, n_outputs]
             Predicted target values for X.
-
-        y_std : array-like of shape (n_samples,) or (n_samples, n_outputs)
-            Standard deviation of predictive distribution of query points.
         """
-        check_is_fitted(self)
-        n_samples = _num_samples(X)
+        if not hasattr(self, "y_mean_"):
+            raise ValueError("DummyRegressor not fitted.")
 
-        y = np.full((n_samples, self.n_outputs_), self.constant_,
-                    dtype=np.array(self.constant_).dtype)
-        y_std = np.zeros((n_samples, self.n_outputs_))
+        X = safe_asarray(X)
+        n_samples = X.shape[0]
+        y = np.ones((n_samples, 1)) * self.y_mean_
 
-        if self.n_outputs_ == 1:
+        if self.n_outputs_ == 1 and not self.output_2d_:
             y = np.ravel(y)
-            y_std = np.ravel(y_std)
 
-        return (y, y_std) if return_std else y
+        return y
 
     def _more_tags(self):
         return {'poor_score': True, 'no_validation': True}
