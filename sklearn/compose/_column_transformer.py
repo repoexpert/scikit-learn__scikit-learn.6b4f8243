@@ -527,7 +527,7 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
         self._update_fitted_transformers(transformers)
         self._validate_output(Xs)
 
-        return self._hstack(list(Xs))
+        return _hstack(list(Xs), self.sparse_output_)
 
     def transform(self, X):
         """Transform X separately by each transformer, concatenate results.
@@ -569,37 +569,7 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
             # All transformers are None
             return np.zeros((X.shape[0], 0))
 
-        return self._hstack(list(Xs))
-
-    def _hstack(self, Xs):
-        """Stacks Xs horizontally.
-
-        This allows subclasses to control the stacking behavior, while reusing
-        everything else from ColumnTransformer.
-
-        Parameters
-        ----------
-        Xs : list of {array-like, sparse matrix, dataframe}
-        """
-        if self.sparse_output_:
-            try:
-                # since all columns should be numeric before stacking them
-                # in a sparse matrix, `check_array` is used for the
-                # dtype conversion if necessary.
-                converted_Xs = [check_array(X,
-                                            accept_sparse=True,
-                                            force_all_finite=False)
-                                for X in Xs]
-            except ValueError as e:
-                raise ValueError(
-                    "For a sparse output, all columns should "
-                    "be a numeric or convertible to a numeric."
-                ) from e
-
-            return sparse.hstack(converted_Xs).tocsr()
-        else:
-            Xs = [f.toarray() if sparse.issparse(f) else f for f in Xs]
-            return np.hstack(Xs)
+        return _hstack(list(Xs), self.sparse_output_)
 
     def _sk_visual_block_(self):
         if isinstance(self.remainder, str) and self.remainder == 'drop':
@@ -627,6 +597,20 @@ def _check_X(X):
     if hasattr(X, '__array__') or sparse.issparse(X):
         return X
     return check_array(X, force_all_finite='allow-nan', dtype=object)
+
+
+def _hstack(X, sparse_):
+    """
+    Stacks X horizontally.
+
+    Supports input types (X): list of
+        numpy arrays, sparse arrays and DataFrames
+    """
+    if sparse_:
+        return sparse.hstack(X).tocsr()
+    else:
+        X = [f.toarray() if sparse.issparse(f) else f for f in X]
+        return np.hstack(X)
 
 
 def _is_empty_column_selection(column):
