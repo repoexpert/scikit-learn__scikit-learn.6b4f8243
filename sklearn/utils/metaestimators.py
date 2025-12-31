@@ -43,10 +43,7 @@ class _BaseComposition(BaseEstimator, metaclass=ABCMeta):
         if attr in params:
             setattr(self, attr, params.pop(attr))
         # 2. Step replacement
-        items = getattr(self, attr)
-        names = []
-        if items:
-            names, _ = zip(*items)
+        names, _ = zip(*getattr(self, attr))
         for name in list(params.keys()):
             if '__' not in name and name in names:
                 self._replace_estimator(attr, name, params.pop(name))
