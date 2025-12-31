@@ -759,9 +759,6 @@ class TimeSeriesSplit(_BaseKFold):
         .. versionchanged:: 0.22
             ``n_splits`` default value changed from 3 to 5.
 
-    max_train_size : int, default=None
-        Maximum size for a single training set.
-
     test_size : int, default=None
         Used to limit the size of the test set. Defaults to
         ``n_samples // (n_splits + 1)``, which is the maximum allowed value
@@ -783,7 +780,7 @@ class TimeSeriesSplit(_BaseKFold):
     >>> y = np.array([1, 2, 3, 4, 5, 6])
     >>> tscv = TimeSeriesSplit()
     >>> print(tscv)
-    TimeSeriesSplit(gap=0, max_train_size=None, n_splits=5, test_size=None)
+    TimeSeriesSplit(gap=0, n_splits=5, test_size=None)
     >>> for train_index, test_index in tscv.split(X):
     ...     print("TRAIN:", train_index, "TEST:", test_index)
     ...     X_train, X_test = X[train_index], X[test_index]
@@ -825,11 +822,9 @@ class TimeSeriesSplit(_BaseKFold):
     def __init__(self,
                  n_splits=5,
                  *,
-                 max_train_size=None,
                  test_size=None,
                  gap=0):
         super().__init__(n_splits, shuffle=False, random_state=None)
-        self.max_train_size = max_train_size
         self.test_size = test_size
         self.gap = gap
 
@@ -880,12 +875,8 @@ class TimeSeriesSplit(_BaseKFold):
 
         for test_start in test_starts:
             train_end = test_start - gap
-            if self.max_train_size and self.max_train_size < train_end:
-                yield (indices[train_end - self.max_train_size:train_end],
-                       indices[test_start:test_start + test_size])
-            else:
-                yield (indices[:train_end],
-                       indices[test_start:test_start + test_size])
+            yield (indices[:train_end],
+                   indices[test_start:test_start + test_size])
 
 
 class LeaveOneGroupOut(BaseCrossValidator):
