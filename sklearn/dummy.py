@@ -15,7 +15,6 @@ from .utils.validation import check_array
 from .utils.validation import check_consistent_length
 from .utils.validation import check_is_fitted, _check_sample_weight
 from .utils.random import _random_choice_csc
-from .utils.stats import _weighted_percentile
 from .utils.multiclass import class_distribution
 from .utils.validation import _deprecate_positional_args
 
@@ -450,7 +449,7 @@ class DummyRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         self.constant = constant
         self.quantile = quantile
 
-    def fit(self, X, y, sample_weight=None):
+    def fit(self, X, y):
         """Fit the random regressor.
 
         Parameters
@@ -461,55 +460,34 @@ class DummyRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         y : array-like of shape (n_samples,) or (n_samples, n_outputs)
             Target values.
 
-        sample_weight : array-like of shape (n_samples,), default=None
-            Sample weights.
-
         Returns
         -------
         self : object
         """
-        allowed_strategies = ("mean", "median", "quantile", "constant")
-        if self.strategy not in allowed_strategies:
-            raise ValueError("Unknown strategy type: %s, expected one of %s."
-                             % (self.strategy, allowed_strategies))
+        if self.strategy not in ('mean', 'median', 'quantile', 'constant'):
+            raise ValueError("Unknown strategy type: %s, expected one of "
+                             % self.strategy +
+                             "'mean', 'median', 'quantile' or 'constant'")
 
-        y = check_array(y, ensure_2d=False)
+        y = check_array(y, accept_sparse='csr', ensure_2d=False)
         self.n_features_in_ = None  # No input validation is done for X
         if len(y) == 0:
             raise ValueError("y must not be empty.")
+        self.output_2d_ = (y.ndim == 2)
 
-        if y.ndim == 1:
-            y = np.reshape(y, (-1, 1))
-        self.n_outputs_ = y.shape[1]
-
-        check_consistent_length(X, y, sample_weight)
-
-        if sample_weight is not None:
-            sample_weight = _check_sample_weight(sample_weight, X)
+        check_consistent_length(X, y)
 
         if self.strategy == "mean":
-            self.constant_ = np.average(y, axis=0, weights=sample_weight)
+            self.constant_ = np.mean(y, axis=0)
 
         elif self.strategy == "median":
-            if sample_weight is None:
-                self.constant_ = np.median(y, axis=0)
-            else:
-                self.constant_ = [_weighted_percentile(y[:, k], sample_weight,
-                                                       percentile=50.)
-                                  for k in range(self.n_outputs_)]
+            self.constant_ = np.median(y, axis=0)
 
         elif self.strategy == "quantile":
             if self.quantile is None or not np.isscalar(self.quantile):
                 raise ValueError("Quantile must be a scalar in the range "
                                  "[0.0, 1.0], but got %s." % self.quantile)
-
-            percentile = self.quantile * 100.0
-            if sample_weight is None:
-                self.constant_ = np.percentile(y, axis=0, q=percentile)
-            else:
-                self.constant_ = [_weighted_percentile(y[:, k], sample_weight,
-                                                       percentile=percentile)
-                                  for k in range(self.n_outputs_)]
+            self.constant_ = np.percentile(y, axis=0, q=self.quantile * 100.0)
 
         elif self.strategy == "constant":
             if self.constant is None:
@@ -528,6 +506,7 @@ class DummyRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             self.constant_ = self.constant
 
         self.constant_ = np.reshape(self.constant_, (1, -1))
+        self.n_outputs_ = np.size(self.constant_)  # y.shape[1] is not safe
         return self
 
     def predict(self, X, return_std=False):
