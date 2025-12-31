@@ -582,7 +582,8 @@ class StratifiedKFold(_BaseKFold):
             ``n_splits`` default value changed from 3 to 5.
 
     shuffle : bool, default=False
-        Whether to shuffle each class's samples before splitting into batches.
+        Whether to shuffle each stratification of the data before splitting
+        into batches.
         Note that the samples within each split will not be shuffled.
 
     random_state : int, RandomState instance or None, default=None
@@ -637,7 +638,7 @@ class StratifiedKFold(_BaseKFold):
                          random_state=random_state)
 
     def _make_test_folds(self, X, y=None):
-        rng = check_random_state(self.random_state)
+        rng = self.random_state
         y = np.asarray(y)
         type_of_target_y = type_of_target(y)
         allowed_target_types = ('binary', 'multiclass')
