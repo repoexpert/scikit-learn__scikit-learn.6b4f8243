@@ -62,7 +62,7 @@ def _return_float_dtype(X, Y):
 
 
 @_deprecate_positional_args
-def check_pairwise_arrays(X, Y, *, precomputed=False, dtype=None,
+def check_pairwise_arrays(X, Y, *, dtype=None,
                           accept_sparse='csr', force_all_finite=True,
                           copy=False):
     """Set X and Y appropriately and checks inputs.
@@ -75,18 +75,13 @@ def check_pairwise_arrays(X, Y, *, precomputed=False, dtype=None,
     Specifically, this function first ensures that both X and Y are arrays,
     then checks that they are at least two dimensional while ensuring that
     their elements are floats (or dtype if provided). Finally, the function
-    checks that the size of the second dimension of the two arrays is equal, or
-    the equivalent check for a precomputed distance matrix.
+    checks that the size of the second dimension of the two arrays is equal.
 
     Parameters
     ----------
     X : {array-like, sparse matrix} of shape (n_samples_X, n_features)
 
     Y : {array-like, sparse matrix} of shape (n_samples_Y, n_features)
-
-    precomputed : bool, default=False
-        True if X is to be treated as precomputed distances to the samples in
-        Y.
 
     dtype : str, type, list of type, default=None
         Data type required for X and Y. If None, the dtype will be an
@@ -150,13 +145,7 @@ def check_pairwise_arrays(X, Y, *, precomputed=False, dtype=None,
                         copy=copy, force_all_finite=force_all_finite,
                         estimator=estimator)
 
-    if precomputed:
-        if X.shape[1] != Y.shape[0]:
-            raise ValueError("Precomputed metric requires shape "
-                             "(n_queries, n_indexed). Got (%d, %d) "
-                             "for %d indexed." %
-                             (X.shape[0], X.shape[1], Y.shape[0]))
-    elif X.shape[1] != Y.shape[1]:
+    if X.shape[1] != Y.shape[1]:
         raise ValueError("Incompatible dimension for X and Y matrices: "
                          "X.shape[1] == %d while Y.shape[1] == %d" % (
                              X.shape[1], Y.shape[1]))
@@ -1338,7 +1327,6 @@ PAIRWISE_DISTANCE_FUNCTIONS = {
     'l2': euclidean_distances,
     'l1': manhattan_distances,
     'manhattan': manhattan_distances,
-    'precomputed': None,  # HACK: precomputed is always allowed, never called
     'nan_euclidean': nan_euclidean_distances,
 }
 
@@ -1780,9 +1768,6 @@ def pairwise_distances(X, Y=None, metric="euclidean", *, n_jobs=None,
                          "callable" % (metric, _VALID_METRICS))
 
     if metric == "precomputed":
-        X, _ = check_pairwise_arrays(X, Y, precomputed=True,
-                                     force_all_finite=force_all_finite)
-
         whom = ("`pairwise_distances`. Precomputed distance "
                 " need to have non-negative values.")
         check_non_negative(X, whom=whom)
@@ -1966,7 +1951,6 @@ def pairwise_kernels(X, Y=None, metric="linear", *, filter_params=False,
     from ..gaussian_process.kernels import Kernel as GPKernel
 
     if metric == "precomputed":
-        X, _ = check_pairwise_arrays(X, Y, precomputed=True)
         return X
     elif isinstance(metric, GPKernel):
         func = metric.__call__
