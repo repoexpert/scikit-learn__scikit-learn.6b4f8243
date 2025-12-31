@@ -24,7 +24,7 @@ from .utils import check_random_state, as_float_array
 from .utils.extmath import safe_sparse_dot
 from .utils.validation import check_is_fitted
 from .metrics.pairwise import pairwise_kernels, KERNEL_PARAMS
-from .utils.validation import check_non_negative, _deprecate_positional_args
+from .utils.validation import _deprecate_positional_args
 
 
 class PolynomialCountSketch(BaseEstimator, TransformerMixin):
@@ -519,8 +519,7 @@ class AdditiveChi2Sampler(TransformerMixin, BaseEstimator):
         self : object
             Returns the transformer.
         """
-        X = self._validate_data(X, accept_sparse='csr')
-        check_non_negative(X, 'X in AdditiveChi2Sampler.fit')
+        self._validate_data(X, accept_sparse='csr')
 
         if self.sample_interval is None:
             # See reference, figure 2 c)
@@ -555,10 +554,12 @@ class AdditiveChi2Sampler(TransformerMixin, BaseEstimator):
                " calling transform")
         check_is_fitted(self, msg=msg)
 
-        X = self._validate_data(X, accept_sparse='csr', reset=False)
-        check_non_negative(X, 'X in AdditiveChi2Sampler.transform')
+        X = self._validate_data(X, accept_sparse='csr')
         sparse = sp.issparse(X)
 
+        # check if X has negative values. Doesn't play well with np.log.
+        if ((X.data if sparse else X) < 0).any():
+            raise ValueError("Entries of X must be non-negative.")
         # zeroth component
         # 1/cosh = sech
         # cosh(0) = 1.0
@@ -621,8 +622,7 @@ class AdditiveChi2Sampler(TransformerMixin, BaseEstimator):
         return sp.hstack(X_new)
 
     def _more_tags(self):
-        return {'stateless': True,
-                'requires_positive_X': True}
+        return {'stateless': True}
 
 
 class Nystroem(TransformerMixin, BaseEstimator):
