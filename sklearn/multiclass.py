@@ -86,12 +86,6 @@ def _fit_binary(estimator, X, y, classes=None):
     return estimator
 
 
-def _partial_fit_binary(estimator, X, y):
-    """Partially fit a single binary estimator."""
-    estimator.partial_fit(X, y, np.array((0, 1)))
-    return estimator
-
-
 def _predict_binary(estimator, X):
     """Make predictions using a single binary estimator."""
     if is_regressor(estimator):
@@ -258,7 +252,7 @@ class OneVsRestClassifier(MultiOutputMixin, ClassifierMixin,
         X : (sparse) array-like of shape (n_samples, n_features)
             Data.
 
-        y : (sparse) array-like of shape (n_samples,) or (n_samples, n_classes)
+        y : (sparse) array-like, shape = [n_samples] or [n_samples, n_classes]
             Multi-class targets. An indicator matrix turns on multilabel
             classification.
 
@@ -273,7 +267,6 @@ class OneVsRestClassifier(MultiOutputMixin, ClassifierMixin,
         self.label_binarizer_ = LabelBinarizer(sparse_output=True)
         Y = self.label_binarizer_.fit_transform(y)
         Y = Y.tocsc()
-        self.classes_ = self.label_binarizer_.classes_
         columns = (col.toarray().ravel() for col in Y.T)
         # In cases where individual estimators are very fast to train setting
         # n_jobs > 1 in can results in slower performance due to the overhead
@@ -283,62 +276,6 @@ class OneVsRestClassifier(MultiOutputMixin, ClassifierMixin,
                 "not %s" % self.label_binarizer_.classes_[i],
                 self.label_binarizer_.classes_[i]])
             for i, column in enumerate(columns))
-
-        return self
-
-    @if_delegate_has_method('estimator')
-    def partial_fit(self, X, y, classes=None):
-        """Partially fit underlying estimators
-
-        Should be used when memory is inefficient to train all data.
-        Chunks of data can be passed in several iteration.
-
-        Parameters
-        ----------
-        X : (sparse) array-like of shape (n_samples, n_features)
-            Data.
-
-        y : (sparse) array-like of shape (n_samples,) or (n_samples, n_classes)
-            Multi-class targets. An indicator matrix turns on multilabel
-            classification.
-
-        classes : array, shape (n_classes, )
-            Classes across all calls to partial_fit.
-            Can be obtained via `np.unique(y_all)`, where y_all is the
-            target vector of the entire dataset.
-            This argument is only required in the first call of partial_fit
-            and can be omitted in the subsequent calls.
-
-        Returns
-        -------
-        self
-        """
-        if _check_partial_fit_first_call(self, classes):
-            if not hasattr(self.estimator, "partial_fit"):
-                raise ValueError(("Base estimator {0}, doesn't have "
-                                  "partial_fit method").format(self.estimator))
-            self.estimators_ = [clone(self.estimator) for _ in range
-                                (self.n_classes_)]
-
-            # A sparse LabelBinarizer, with sparse_output=True, has been
-            # shown to outperform or match a dense label binarizer in all
-            # cases and has also resulted in less or equal memory consumption
-            # in the fit_ovr function overall.
-            self.label_binarizer_ = LabelBinarizer(sparse_output=True)
-            self.label_binarizer_.fit(self.classes_)
-
-        if len(np.setdiff1d(y, self.classes_)):
-            raise ValueError(("Mini-batch contains {0} while classes " +
-                              "must be subset of {1}").format(np.unique(y),
-                                                              self.classes_))
-
-        Y = self.label_binarizer_.transform(y)
-        Y = Y.tocsc()
-        columns = (col.toarray().ravel() for col in Y.T)
-
-        self.estimators_ = Parallel(n_jobs=self.n_jobs)(
-            delayed(_partial_fit_binary)(estimator, X, column)
-            for estimator, column in zip(self.estimators_, columns))
 
         return self
 
@@ -352,10 +289,10 @@ class OneVsRestClassifier(MultiOutputMixin, ClassifierMixin,
 
         Returns
         -------
-        y : (sparse) array-like of shape (n_samples,) or (n_samples, n_classes)
+        y : (sparse) array-like, shape = [n_samples,], [n_samples, n_classes].
             Predicted multi-class targets.
         """
-        check_is_fitted(self)
+        check_is_fitted(self, 'estimators_')
 
         n_samples = _num_samples(X)
         if self.label_binarizer_.y_type_ == "multiclass":
@@ -366,7 +303,7 @@ class OneVsRestClassifier(MultiOutputMixin, ClassifierMixin,
                 pred = _predict_binary(e, X)
                 np.maximum(maxima, pred, out=maxima)
                 argmaxima[maxima == pred] = i
-            return self.classes_[argmaxima]
+            return self.label_binarizer_.classes_[np.array(argmaxima.T)]
         else:
             if (hasattr(self.estimators_[0], "decision_function") and
                     is_classifier(self.estimators_[0])):
@@ -453,8 +390,8 @@ class OneVsRestClassifier(MultiOutputMixin, ClassifierMixin,
         return self.label_binarizer_.y_type_.startswith('multilabel')
 
     @property
-    def n_classes_(self):
-        return len(self.classes_)
+    def classes_(self):
+        return self.label_binarizer_.classes_
 
     # TODO: Remove coef_ attribute in 1.1
     # mypy error: Decorated property not supported
@@ -531,18 +468,6 @@ def _fit_ovo_binary(estimator, X, y, i, j):
     return _fit_binary(estimator,
                        _safe_split(estimator, X, None, indices=indcond)[0],
                        y_binary, classes=[i, j]), indcond
-
-
-def _partial_fit_ovo_binary(estimator, X, y, i, j):
-    """Partially fit a single binary estimator(one-vs-one)."""
-
-    cond = np.logical_or(y == i, y == j)
-    y = y[cond]
-    if len(y) != 0:
-        y_binary = np.zeros_like(y)
-        y_binary[y == j] = 1
-        return _partial_fit_binary(estimator, X[cond], y_binary)
-    return estimator
 
 
 class OneVsOneClassifier(MetaEstimatorMixin, ClassifierMixin, BaseEstimator):
@@ -651,59 +576,6 @@ class OneVsOneClassifier(MetaEstimatorMixin, ClassifierMixin, BaseEstimator):
 
         return self
 
-    @if_delegate_has_method(delegate='estimator')
-    def partial_fit(self, X, y, classes=None):
-        """Partially fit underlying estimators
-
-        Should be used when memory is inefficient to train all data. Chunks
-        of data can be passed in several iteration, where the first call
-        should have an array of all target variables.
-
-
-        Parameters
-        ----------
-        X : (sparse) array-like of shape (n_samples, n_features)
-            Data.
-
-        y : array-like of shape (n_samples,)
-            Multi-class targets.
-
-        classes : array, shape (n_classes, )
-            Classes across all calls to partial_fit.
-            Can be obtained via `np.unique(y_all)`, where y_all is the
-            target vector of the entire dataset.
-            This argument is only required in the first call of partial_fit
-            and can be omitted in the subsequent calls.
-
-        Returns
-        -------
-        self
-        """
-        if _check_partial_fit_first_call(self, classes):
-            self.estimators_ = [clone(self.estimator) for _ in
-                                range(self.n_classes_ *
-                                      (self.n_classes_ - 1) // 2)]
-
-        if len(np.setdiff1d(y, self.classes_)):
-            raise ValueError("Mini-batch contains {0} while it "
-                             "must be subset of {1}".format(np.unique(y),
-                                                            self.classes_))
-
-        X, y = check_X_y(X, y, accept_sparse=['csr', 'csc'],
-                         force_all_finite=False)
-        check_classification_targets(y)
-        combinations = itertools.combinations(range(self.n_classes_), 2)
-        self.estimators_ = Parallel(
-            n_jobs=self.n_jobs)(
-                delayed(_partial_fit_ovo_binary)(
-                    estimator, X, y, self.classes_[i], self.classes_[j])
-                for estimator, (i, j) in zip(self.estimators_,
-                                             (combinations)))
-
-        self.pairwise_indices_ = None
-
-        return self
-
     def predict(self, X):
         """Estimate the best class label for each sample in X.
 
@@ -764,10 +636,6 @@ class OneVsOneClassifier(MetaEstimatorMixin, ClassifierMixin, BaseEstimator):
         if self.n_classes_ == 2:
             return Y[:, 1]
         return Y
-
-    @property
-    def n_classes_(self):
-        return len(self.classes_)
 
     # TODO: Remove in 1.1
     # mypy error: Decorated property not supported
