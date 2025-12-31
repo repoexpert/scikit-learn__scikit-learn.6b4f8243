@@ -9,7 +9,6 @@
 
 import warnings
 from inspect import signature
-from contextlib import suppress
 from functools import partial
 
 from math import log
@@ -22,7 +21,7 @@ from scipy.optimize import fmin_bfgs
 
 from .base import (BaseEstimator, ClassifierMixin, RegressorMixin, clone,
                    MetaEstimatorMixin)
-from .preprocessing import label_binarize, LabelEncoder
+from .preprocessing import label_binarize, LabelBinarizer
 from .utils import (
     check_array,
     column_or_1d,
@@ -33,7 +32,6 @@ from .utils.multiclass import check_classification_targets
 from .utils.fixes import delayed
 from .utils.validation import check_is_fitted, check_consistent_length
 from .utils.validation import _check_sample_weight
-from .pipeline import Pipeline
 from .isotonic import IsotonicRegression
 from .svm import LinearSVC
 from .model_selection import check_cv, cross_val_predict
@@ -238,9 +236,24 @@ class CalibratedClassifierCV(ClassifierMixin,
         self : object
             Returns an instance of self.
         """
-        check_classification_targets(y)
+        X, y = self._validate_data(X, y, accept_sparse=['csc', 'csr', 'coo'],
+                                   force_all_finite=False, allow_nd=True)
         X, y = indexable(X, y)
+        le = LabelBinarizer().fit(y)
+        self.classes_ = le.classes_
 
+        # Check that each cross-validation fold can have at least one
+        # example per class
+        n_folds = self.cv if isinstance(self.cv, int) \
+            else self.cv.n_folds if hasattr(self.cv, "n_folds") else None
+        if n_folds and \
+                np.any([np.sum(y == class_) < n_folds for class_ in
+                        self.classes_]):
+            raise ValueError("Requesting %d-fold cross-validation but provided"
+                             " less than %d examples for at least one class."
+                             % (n_folds, n_folds))
+
+        self.calibrated_classifiers_ = []
         if self.base_estimator is None:
             # we want all classifiers that don't expose a random_state
             # to be deterministic (and we don't want to expose this one).
@@ -248,90 +261,53 @@ class CalibratedClassifierCV(ClassifierMixin,
         else:
             base_estimator = self.base_estimator
 
-        self.calibrated_classifiers_ = []
         if self.cv == "prefit":
-            # `classes_` and `n_features_in_` should be consistent with that
-            # of base_estimator
-            if isinstance(self.base_estimator, Pipeline):
-                check_is_fitted(self.base_estimator[-1])
-            else:
-                check_is_fitted(self.base_estimator)
-            with suppress(AttributeError):
-                self.n_features_in_ = base_estimator.n_features_in_
-            self.classes_ = self.base_estimator.classes_
-
-            pred_method = _get_prediction_method(base_estimator)
-            n_classes = len(self.classes_)
-            predictions = _compute_predictions(pred_method, X, n_classes)
-
-            calibrated_classifier = _fit_calibrator(
-                base_estimator, predictions, y, self.classes_, self.method,
-                sample_weight
-            )
+            calibrated_classifier = _CalibratedClassifier(
+                base_estimator, method=self.method)
+            calibrated_classifier.fit(X, y, sample_weight)
             self.calibrated_classifiers_.append(calibrated_classifier)
         else:
-            X, y = self._validate_data(
-                X, y, accept_sparse=['csc', 'csr', 'coo'],
-                force_all_finite=False, allow_nd=True
-            )
-            # Set `classes_` using all `y`
-            label_encoder_ = LabelEncoder().fit(y)
-            self.classes_ = label_encoder_.classes_
-            n_classes = len(self.classes_)
-
-            # sample_weight checks
+            cv = check_cv(self.cv, y, classifier=True)
             fit_parameters = signature(base_estimator.fit).parameters
-            supports_sw = "sample_weight" in fit_parameters
+            base_estimator_supports_sw = "sample_weight" in fit_parameters
             if sample_weight is not None:
                 sample_weight = _check_sample_weight(sample_weight, X)
-                if not supports_sw:
+                if not base_estimator_supports_sw:
                     estimator_name = type(base_estimator).__name__
                     warnings.warn(f"Since {estimator_name} does not support "
                                   "sample_weights, sample weights will only be"
                                   " used for the calibration itself.")
 
-            # Check that each cross-validation fold can have at least one
-            # example per class
-            if isinstance(self.cv, int):
-                n_folds = self.cv
-            elif hasattr(self.cv, "n_splits"):
-                n_folds = self.cv.n_splits
-            else:
-                n_folds = None
-            if n_folds and np.any([np.sum(y == class_) < n_folds
-                                   for class_ in self.classes_]):
-                raise ValueError(f"Requesting {n_folds}-fold "
-                                 "cross-validation but provided less than "
-                                 f"{n_folds} examples for at least one class.")
-            cv = check_cv(self.cv, y, classifier=True)
+            parallel = Parallel(n_jobs=self.n_jobs)
 
             if self.ensemble:
-                parallel = Parallel(n_jobs=self.n_jobs)
-
                 self.calibrated_classifiers_ = parallel(
                     delayed(_fit_classifier_calibrator_pair)(
                         clone(base_estimator), X, y, train=train, test=test,
                         method=self.method, classes=self.classes_,
-                        supports_sw=supports_sw, sample_weight=sample_weight)
+                        supports_sw=base_estimator_supports_sw,
+                        sample_weight=sample_weight)
                     for train, test in cv.split(X, y)
                 )
             else:
+                # cross_val_predict returns predictions for each of the
+                # samples, when it is in the test set.
                 this_estimator = clone(base_estimator)
                 method_name = _get_prediction_method(this_estimator).__name__
-                pred_method = partial(
-                    cross_val_predict, estimator=this_estimator, X=X, y=y,
-                    cv=cv, method=method_name, n_jobs=self.n_jobs
+                predictions = cross_val_predict(
+                    this_estimator, X, y, cv=cv, method=method_name,
+                    n_jobs=self.n_jobs
                 )
-                predictions = _compute_predictions(pred_method, X, n_classes)
 
-                if sample_weight is not None and supports_sw:
+                # Fit the base estimator on all data
+                if sample_weight is not None and base_estimator_supports_sw:
                     this_estimator.fit(X, y, sample_weight)
                 else:
                     this_estimator.fit(X, y)
-                calibrated_classifier = _fit_calibrator(
-                    this_estimator, predictions, y, self.classes_, self.method,
-                    sample_weight
-                )
+
+                calibrated_classifier = _CalibratedClassifier(
+                    this_estimator, method=self.method)
+                calibrated_classifier.fit(predictions, y, sample_weight)
                 self.calibrated_classifiers_.append(calibrated_classifier)
 
         return self
