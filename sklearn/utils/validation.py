@@ -635,10 +635,9 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True,
             # If input is 1D raise error
             if array.ndim == 1:
                 raise ValueError(
-                    "Expected 2D array, got 1D array instead:\narray={}.\n"
-                    "Reshape your data either using array.reshape(-1, 1) if "
-                    "your data has a single feature or array.reshape(1, -1) "
-                    "if it contains a single sample.".format(array))
+                    "Got X with X.ndim=1. Reshape your data either using "
+                    "X.reshape(-1, 1) if your data has a single feature or "
+                    "X.reshape(1, -1) if it contains a single sample.")
 
         # make sure we actually converted to numeric:
         if dtype_numeric and array.dtype.kind in "OUSV":
