@@ -479,9 +479,8 @@ class _BaseDiscreteNB(_BaseNB):
     def _update_class_log_prior(self, class_prior=None):
         n_classes = len(self.classes_)
         if class_prior is not None:
-            if len(class_prior) != n_classes:
-                raise ValueError("Number of priors must match number of"
-                                 " classes.")
+            assert len(class_prior) == n_classes, \
+                   'Number of priors must match number of classes'
             self.class_log_prior_ = np.log(class_prior)
         elif self.fit_prior:
             with warnings.catch_warnings():
@@ -646,21 +645,8 @@ class _BaseDiscreteNB(_BaseNB):
         self.feature_count_ = np.zeros((n_effective_classes, n_features),
                                        dtype=np.float64)
 
-    # mypy error: Decorated property not supported
-    @deprecated("Attribute coef_ was deprecated in "  # type: ignore
-                "version 0.24 and will be removed in 1.1 (renaming of 0.26).")
-    @property
-    def coef_(self):
-        return (self.feature_log_prob_[1:]
-                if len(self.classes_) == 2 else self.feature_log_prob_)
-
-    # mypy error: Decorated property not supported
-    @deprecated("Attribute intercept_ was deprecated in "  # type: ignore
-                "version 0.24 and will be removed in 1.1 (renaming of 0.26).")
-    @property
-    def intercept_(self):
-        return (self.class_log_prior_[1:]
-                if len(self.classes_) == 2 else self.class_log_prior_)
+    intercept_ = property(lambda self: self.class_log_prior_)
+    coef_ = property(lambda self: self.feature_log_prob_)
 
     def _more_tags(self):
         return {'poor_score': True}
@@ -782,8 +768,7 @@ class MultinomialNB(_BaseDiscreteNB):
 
     def _joint_log_likelihood(self, X):
         """Calculate the posterior log probability of the samples X"""
-        return (safe_sparse_dot(X, self.feature_log_prob_.T) +
-                self.class_log_prior_)
+        return safe_sparse_dot(X, self.coef_.T) + self.intercept_
 
 
 class ComplementNB(_BaseDiscreteNB):
@@ -851,7 +836,7 @@ class ComplementNB(_BaseDiscreteNB):
         as a linear model.
 
         .. deprecated:: 0.24
-            ``coef_`` is deprecated in 0.24 and will be removed in 1.1
+            ``intercept_`` is deprecated in 0.24 and will be removed in 1.1
             (renaming of 0.26).
 
     n_features_ : int
@@ -1045,10 +1030,11 @@ class BernoulliNB(_BaseDiscreteNB):
 
         neg_prob = np.log(1 - np.exp(self.feature_log_prob_))
         # Compute  neg_prob · (1 - X).T  as  ∑neg_prob - X · neg_prob
-        jll = safe_sparse_dot(X, (self.feature_log_prob_ - neg_prob).T)
-        jll += self.class_log_prior_ + neg_prob.sum(axis=1)
+        X_neg_prob = (neg_prob.sum(axis=1)
+                     - safe_sparse_dot(X, neg_prob.T))
+        jll = safe_sparse_dot(X, self.coef_.T) + X_neg_prob
 
-        return jll
+        return jll + self.intercept_
 
 
 class CategoricalNB(_BaseDiscreteNB):
