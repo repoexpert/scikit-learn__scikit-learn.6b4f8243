@@ -8,8 +8,8 @@ The :mod:`sklearn.linear_model` module implements a variety of linear models.
 
 from ._base import LinearRegression
 from ._bayes import BayesianRidge, ARDRegression
-from ._least_angle import (Lars, LassoLars, lars_path, lars_path_gram, LarsCV,
-                           LassoLarsCV, LassoLarsIC)
+from ._least_angle import (Lars, LassoLars, lars_path, LarsCV, LassoLarsCV,
+                           LassoLarsIC)
 from ._coordinate_descent import (Lasso, ElasticNet, LassoCV, ElasticNetCV,
                                   lasso_path, enet_path, MultiTaskLasso,
                                   MultiTaskElasticNet, MultiTaskElasticNetCV,
@@ -69,7 +69,6 @@ __all__ = ['ARDRegression',
            'TheilSenRegressor',
            'enet_path',
            'lars_path',
-           'lars_path_gram',
            'lasso_path',
            'orthogonal_mp',
            'orthogonal_mp_gram',
