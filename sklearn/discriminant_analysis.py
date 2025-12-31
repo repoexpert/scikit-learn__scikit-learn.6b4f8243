@@ -18,7 +18,7 @@ from .base import BaseEstimator, TransformerMixin, ClassifierMixin
 from .linear_model._base import LinearClassifierMixin
 from .covariance import ledoit_wolf, empirical_covariance, shrunk_covariance
 from .utils.multiclass import unique_labels
-from .utils import check_array
+from .utils import check_array, check_X_y
 from .utils.validation import check_is_fitted
 from .utils.multiclass import check_classification_targets
 from .utils.extmath import softmax
@@ -308,7 +308,7 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
         self.tol = tol  # used only in svd solver
         self.covariance_estimator = covariance_estimator
 
-    def _solve_lsqr(self, X, y, shrinkage, covariance_estimator):
+    def _solve_lsqr(self, X, y, shrinkage):
         """Least squares solver.
 
         The least squares solver computes a straightforward solution of the
@@ -356,14 +356,12 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
            0-471-05669-3.
         """
         self.means_ = _class_means(X, y)
-        self.covariance_ = _class_cov(X, y, self.priors_, shrinkage,
-                                      covariance_estimator)
+        self.covariance_ = _class_cov(X, y, self.priors_, shrinkage)
         self.coef_ = linalg.lstsq(self.covariance_, self.means_.T)[0].T
         self.intercept_ = (-0.5 * np.diag(np.dot(self.means_, self.coef_.T)) +
                            np.log(self.priors_))
 
-    def _solve_eigen(self, X, y, shrinkage,
-                     covariance_estimator):
+    def _solve_eigen(self, X, y, shrinkage):
         """Eigenvalue solver.
 
         The eigenvalue solver computes the optimal solution of the Rayleigh
@@ -409,11 +407,10 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
            0-471-05669-3.
         """
         self.means_ = _class_means(X, y)
-        self.covariance_ = _class_cov(X, y, self.priors_, shrinkage,
-                                      covariance_estimator)
+        self.covariance_ = _class_cov(X, y, self.priors_, shrinkage)
 
         Sw = self.covariance_  # within scatter
-        St = _cov(X, shrinkage, covariance_estimator)  # total scatter
+        St = _cov(X, shrinkage)  # total scatter
         Sb = St - Sw  # between scatter
 
         evals, evecs = linalg.eigh(Sb, Sw)
@@ -426,7 +423,7 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
         self.intercept_ = (-0.5 * np.diag(np.dot(self.means_, self.coef_.T)) +
                            np.log(self.priors_))
 
-    def _solve_svd(self, X, y):
+    def _solve_svd(self, X, y, store_covariance=False, tol=1.0e-4):
         """SVD solver.
 
         Parameters
@@ -434,14 +431,20 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
         X : array-like of shape (n_samples, n_features)
             Training data.
 
-        y : array-like of shape (n_samples,) or (n_samples, n_targets)
+        y : array-like, shape (n_samples,) or (n_samples, n_targets)
             Target values.
+
+        store_covariance : bool, optional
+            Additionally compute class covariance matrix (default False).
+
+        tol : float, optional
+            Threshold used for rank estimation.
         """
         n_samples, n_features = X.shape
         n_classes = len(self.classes_)
 
         self.means_ = _class_means(X, y)
-        if self.store_covariance:
+        if store_covariance:
             self.covariance_ = _class_cov(X, y, self.priors_)
 
         Xc = []
@@ -462,11 +465,13 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
         # 2) Within variance scaling
         X = np.sqrt(fac) * (Xc / std)
         # SVD of centered (within)scaled data
-        U, S, Vt = linalg.svd(X, full_matrices=False)
+        U, S, V = linalg.svd(X, full_matrices=False)
 
-        rank = np.sum(S > self.tol)
+        rank = np.sum(S > tol)
+        if rank < n_features:
+            warnings.warn("Variables are collinear.")
         # Scaling of within covariance is: V' 1/S
-        scalings = (Vt[:rank] / std).T / S[:rank]
+        scalings = (V[:rank] / std).T / S[:rank]
 
         # 3) Between variance scaling
         # Scale weighted centers
@@ -475,19 +480,19 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
         # Centers are living in a space with n_classes-1 dim (maximum)
         # Use SVD to find projection in the space spanned by the
         # (n_classes) centers
-        _, S, Vt = linalg.svd(X, full_matrices=0)
+        _, S, V = linalg.svd(X, full_matrices=0)
 
         self.explained_variance_ratio_ = (S**2 / np.sum(
             S**2))[:self._max_components]
-        rank = np.sum(S > self.tol * S[0])
-        self.scalings_ = np.dot(scalings, Vt.T[:, :rank])
+        rank = np.sum(S > tol * S[0])
+        self.scalings_ = np.dot(scalings, V.T[:, :rank])
         coef = np.dot(self.means_ - self.xbar_, self.scalings_)
         self.intercept_ = (-0.5 * np.sum(coef ** 2, axis=1) +
                            np.log(self.priors_))
         self.coef_ = np.dot(coef, self.scalings_.T)
         self.intercept_ -= np.dot(self.xbar_, self.coef_.T)
 
-    def fit(self, X, y):
+    def fit(self, X, y, store_covariance=False, tol=1.0e-4):
         """Fit LinearDiscriminantAnalysis model according to the given
            training data and parameters.
 
@@ -505,8 +510,18 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
         y : array-like of shape (n_samples,)
             Target values.
         """
-        X, y = self._validate_data(X, y, ensure_min_samples=2, estimator=self,
-                                   dtype=[np.float64, np.float32])
+        if store_covariance:
+            warnings.warn("'store_covariance' was moved to the __init__()"
+                          "method in version 0.16 and will be removed from"
+                          "fit() in version 0.18.", DeprecationWarning)
+        else:
+            store_covariance = self.store_covariance
+        if tol != 1.0e-4:
+            warnings.warn("'tol' was moved to __init__() method in version"
+                          " 0.16 and will be removed from fit() in 0.18",
+                          DeprecationWarning)
+            self.tol = tol
+        X, y = check_X_y(X, y, ensure_min_samples=2)
         self.classes_ = unique_labels(y)
         n_samples, _ = X.shape
         n_classes = len(self.classes_)
@@ -545,19 +560,12 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
         if self.solver == 'svd':
             if self.shrinkage is not None:
                 raise NotImplementedError('shrinkage not supported')
-            if self.covariance_estimator is not None:
-                raise ValueError(
-                        'covariance estimator '
-                        'is not supported '
-                        'with svd solver. Try another solver')
-            self._solve_svd(X, y)
+            self._solve_svd(X, y, store_covariance=store_covariance, tol=tol)
         elif self.solver == 'lsqr':
-            self._solve_lsqr(X, y, shrinkage=self.shrinkage,
-                             covariance_estimator=self.covariance_estimator)
+            self._solve_lsqr(X, y, shrinkage=self.shrinkage)
         elif self.solver == 'eigen':
             self._solve_eigen(X, y,
-                              shrinkage=self.shrinkage,
-                              covariance_estimator=self.covariance_estimator)
+                              shrinkage=self.shrinkage)
         else:
             raise ValueError("unknown solver {} (valid solvers are 'svd', "
                              "'lsqr', and 'eigen').".format(self.solver))
@@ -738,7 +746,7 @@ class QuadraticDiscriminantAnalysis(ClassifierMixin, BaseEstimator):
     >>> y = np.array([1, 1, 1, 2, 2, 2])
     >>> clf = QuadraticDiscriminantAnalysis()
     >>> clf.fit(X, y)
-    QuadraticDiscriminantAnalysis()
+    QuadraticDiscriminantAnalysis(priors=None, reg_param=0.0)
     >>> print(clf.predict([[-0.8, -1]]))
     [1]
 
@@ -746,15 +754,11 @@ class QuadraticDiscriminantAnalysis(ClassifierMixin, BaseEstimator):
     --------
     LinearDiscriminantAnalysis : Linear Discriminant Analysis.
     """
-    @_deprecate_positional_args
-    def __init__(self, *, priors=None, reg_param=0., store_covariance=False,
-                 tol=1.0e-4):
+    def __init__(self, priors=None, reg_param=0.):
         self.priors = np.asarray(priors) if priors is not None else None
         self.reg_param = reg_param
-        self.store_covariance = store_covariance
-        self.tol = tol
 
-    def fit(self, X, y):
+    def fit(self, X, y, store_covariances=False, tol=1.0e-4):
         """Fit the model according to the given training data and parameters.
 
             .. versionchanged:: 0.19
@@ -772,8 +776,15 @@ class QuadraticDiscriminantAnalysis(ClassifierMixin, BaseEstimator):
 
         y : array-like of shape (n_samples,)
             Target values (integers)
+
+        store_covariances : boolean
+            If True the covariance matrices are computed and stored in the
+            `self.covariances_` attribute.
+
+        tol : float, optional, default 1.0e-4
+            Threshold used for rank estimation.
         """
-        X, y = self._validate_data(X, y)
+        X, y = check_X_y(X, y)
         check_classification_targets(y)
         self.classes_, y = np.unique(y, return_inverse=True)
         n_samples, n_features = X.shape
@@ -787,8 +798,7 @@ class QuadraticDiscriminantAnalysis(ClassifierMixin, BaseEstimator):
             self.priors_ = self.priors
 
         cov = None
-        store_covariance = self.store_covariance
-        if store_covariance:
+        if store_covariances:
             cov = []
         means = []
         scalings = []
@@ -802,19 +812,19 @@ class QuadraticDiscriminantAnalysis(ClassifierMixin, BaseEstimator):
                                  'is ill defined.' % str(self.classes_[ind]))
             Xgc = Xg - meang
             # Xgc = U * S * V.T
-            _, S, Vt = np.linalg.svd(Xgc, full_matrices=False)
-            rank = np.sum(S > self.tol)
+            U, S, Vt = np.linalg.svd(Xgc, full_matrices=False)
+            rank = np.sum(S > tol)
             if rank < n_features:
                 warnings.warn("Variables are collinear")
             S2 = (S ** 2) / (len(Xg) - 1)
             S2 = ((1 - self.reg_param) * S2) + self.reg_param
-            if self.store_covariance or store_covariance:
+            if store_covariances:
                 # cov = V * (S^2 / (n-1)) * V.T
                 cov.append(np.dot(S2 * Vt.T, Vt))
             scalings.append(S2)
             rotations.append(Vt.T)
-        if self.store_covariance or store_covariance:
-            self.covariance_ = cov
+        if store_covariances:
+            self.covariances_ = cov
         self.means_ = np.asarray(means)
         self.scalings_ = scalings
         self.rotations_ = rotations
