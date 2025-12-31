@@ -1636,7 +1636,6 @@ class _BaseRidgeCV(LinearModel):
                                   alpha_per_target=self.alpha_per_target)
             estimator.fit(X, y, sample_weight=sample_weight)
             self.alpha_ = estimator.alpha_
-            self.best_score_ = estimator.best_score_
             if self.store_cv_values:
                 self.cv_values_ = estimator.cv_values_
         else:
@@ -1656,7 +1655,6 @@ class _BaseRidgeCV(LinearModel):
             gs.fit(X, y, sample_weight=sample_weight)
             estimator = gs.best_estimator_
             self.alpha_ = gs.best_estimator_.alpha
-            self.best_score_ = gs.best_score_
 
         self.coef_ = estimator.coef_
         self.intercept_ = estimator.intercept_
@@ -1772,12 +1770,6 @@ class RidgeCV(MultiOutputMixin, RegressorMixin, _BaseRidgeCV):
         Estimated regularization parameter, or, if ``alpha_per_target=True``,
         the estimated regularization parameter for each target.
 
-    best_score_ : float or ndarray of shape (n_targets,)
-        Score of base estimator with best alpha, or, if
-        ``alpha_per_target=True``, a score for each target.
-
-        .. versionadded:: 0.23
-
     Examples
     --------
     >>> from sklearn.datasets import load_diabetes
@@ -1879,12 +1871,7 @@ class RidgeClassifierCV(LinearClassifierMixin, _BaseRidgeCV):
         ``fit_intercept = False``.
 
     alpha_ : float
-        Estimated regularization parameter.
-
-    best_score_ : float
-        Score of base estimator with best alpha.
-
-        .. versionadded:: 0.23
+        Estimated regularization parameter
 
     classes_ : ndarray of shape (n_classes,)
         The classes labels.
