@@ -401,7 +401,8 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
 
     def __getstate__(self):
         """Pickle-protocol - return state of the estimator. """
-        state = super().__getstate__()
+        # copy __dict__
+        state = dict(self.__dict__)
         # remove interpolation method
         state.pop('f_', None)
         return state
@@ -411,9 +412,9 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
 
         We need to rebuild the interpolation function.
         """
-        super().__setstate__(state)
-        if hasattr(self, 'X_thresholds_') and hasattr(self, 'y_thresholds_'):
-            self._build_f(self.X_thresholds_, self.y_thresholds_)
+        self.__dict__.update(state)
+        if hasattr(self, '_necessary_X_') and hasattr(self, '_necessary_y_'):
+            self._build_f(self._necessary_X_, self._necessary_y_)
 
     def _more_tags(self):
         return {'X_types': ['1darray']}
