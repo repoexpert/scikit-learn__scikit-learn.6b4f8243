@@ -657,11 +657,7 @@ def _get_transformer_list(estimators):
     return transformer_list
 
 
-def make_column_transformer(*transformers,
-                            remainder='drop',
-                            sparse_threshold=0.3,
-                            n_jobs=None,
-                            verbose=False):
+def make_column_transformer(*transformers, **kwargs):
     """Construct a ColumnTransformer from the given transformers.
 
     This is a shorthand for the ColumnTransformer constructor; it does not
@@ -673,55 +669,10 @@ def make_column_transformer(*transformers,
 
     Parameters
     ----------
-    *transformers : tuples
-        Tuples of the form (transformer, columns) specifying the
-        transformer objects to be applied to subsets of the data.
+    *transformers : tuples of column selections and transformers
 
-        transformer : {'drop', 'passthrough'} or estimator
-            Estimator must support :term:`fit` and :term:`transform`.
-            Special-cased strings 'drop' and 'passthrough' are accepted as
-            well, to indicate to drop the columns or to pass them through
-            untransformed, respectively.
-        columns : str,  array-like of str, int, array-like of int, slice, \
-                array-like of bool or callable
-            Indexes the data on its second axis. Integers are interpreted as
-            positional columns, while strings can reference DataFrame columns
-            by name. A scalar string or int should be used where
-            ``transformer`` expects X to be a 1d array-like (vector),
-            otherwise a 2d array will be passed to the transformer.
-            A callable is passed the input data `X` and can return any of the
-            above. To select multiple columns by name or dtype, you can use
-            :obj:`make_column_selector`.
-
-    remainder : {'drop', 'passthrough'} or estimator, default='drop'
-        By default, only the specified columns in `transformers` are
-        transformed and combined in the output, and the non-specified
-        columns are dropped. (default of ``'drop'``).
-        By specifying ``remainder='passthrough'``, all remaining columns that
-        were not specified in `transformers` will be automatically passed
-        through. This subset of columns is concatenated with the output of
-        the transformers.
-        By setting ``remainder`` to be an estimator, the remaining
-        non-specified columns will use the ``remainder`` estimator. The
-        estimator must support :term:`fit` and :term:`transform`.
-
-    sparse_threshold : float, default=0.3
-        If the transformed output consists of a mix of sparse and dense data,
-        it will be stacked as a sparse matrix if the density is lower than this
-        value. Use ``sparse_threshold=0`` to always return dense.
-        When the transformed output consists of all sparse or all dense data,
-        the stacked result will be sparse or dense, respectively, and this
-        keyword will be ignored.
-
-    n_jobs : int, default=None
-        Number of jobs to run in parallel.
-        ``None`` means 1 unless in a :obj:`joblib.parallel_backend` context.
-        ``-1`` means using all processors. See :term:`Glossary <n_jobs>`
-        for more details.
-
-    verbose : bool, default=False
-        If True, the time elapsed while fitting each transformer will be
-        printed as it is completed.
+    n_jobs : int, optional
+        Number of jobs to run in parallel (default 1).
 
     Returns
     -------
@@ -746,13 +697,12 @@ def make_column_transformer(*transformers,
                                      ['categorical_column'])])
 
     """
-    # transformer_weights keyword is not passed through because the user
-    # would need to know the automatically generated names of the transformers
+    n_jobs = kwargs.pop('n_jobs', 1)
+    if kwargs:
+        raise TypeError('Unknown keyword arguments: "{}"'
+                        .format(list(kwargs.keys())[0]))
     transformer_list = _get_transformer_list(transformers)
-    return ColumnTransformer(transformer_list, n_jobs=n_jobs,
-                             remainder=remainder,
-                             sparse_threshold=sparse_threshold,
-                             verbose=verbose)
+    return ColumnTransformer(transformer_list, n_jobs=n_jobs)
 
 
 class make_column_selector:
