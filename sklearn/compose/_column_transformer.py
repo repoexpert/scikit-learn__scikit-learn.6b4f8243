@@ -89,13 +89,6 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
         Note that using this feature requires that the DataFrame columns
         input at :term:`fit` and :term:`transform` have identical order.
 
-    sparse_threshold : float, default=0.3
-        If the output of the different transformers contains sparse matrices,
-        these will be stacked as a sparse matrix if the overall density is
-        lower than this value. Use ``sparse_threshold=0`` to always return
-        dense.  When the transformed output consists of all dense data, the
-        stacked result will be dense, and this keyword will be ignored.
-
     n_jobs : int, default=None
         Number of jobs to run in parallel.
         ``None`` means 1 unless in a :obj:`joblib.parallel_backend` context.
@@ -129,11 +122,6 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
         Read-only attribute to access any transformer by given name.
         Keys are transformer names and values are the fitted transformer
         objects.
-
-    sparse_output_ : bool
-        Boolean flag indicating whether the output of ``transform`` is a
-        sparse matrix or a dense numpy array, which depends on the output
-        of the individual transformers and the `sparse_threshold` keyword.
 
     Notes
     -----
@@ -176,13 +164,11 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
     def __init__(self,
                  transformers, *,
                  remainder='drop',
-                 sparse_threshold=0.3,
                  n_jobs=None,
                  transformer_weights=None,
                  verbose=False):
         self.transformers = transformers
         self.remainder = remainder
-        self.sparse_threshold = sparse_threshold
         self.n_jobs = n_jobs
         self.transformer_weights = transformer_weights
         self.verbose = verbose
@@ -466,9 +452,12 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
             This estimator
 
         """
-        # we use fit_transform to make sure to set sparse_output_ (for which we
-        # need the transformed data) to have consistent output type in predict
-        self.fit_transform(X, y=y)
+        self._validate_remainder(X)
+        self._validate_transformers()
+
+        transformers = self._fit_transform(X, y, _fit_one_transformer)
+        self._update_fitted_transformers(transformers)
+
         return self
 
     def fit_transform(self, X, y=None):
@@ -513,16 +502,6 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
             return np.zeros((X.shape[0], 0))
 
         Xs, transformers = zip(*result)
-
-        # determine if concatenated output will be sparse or not
-        if any(sparse.issparse(X) for X in Xs):
-            nnz = sum(X.nnz if sparse.issparse(X) else X.size for X in Xs)
-            total = sum(X.shape[0] * X.shape[1] if sparse.issparse(X)
-                        else X.size for X in Xs)
-            density = nnz / total
-            self.sparse_output_ = density < self.sparse_threshold
-        else:
-            self.sparse_output_ = False
 
         self._update_fitted_transformers(transformers)
         self._validate_output(Xs)
@@ -581,7 +560,7 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
         ----------
         Xs : list of {array-like, sparse matrix, dataframe}
         """
-        if self.sparse_output_:
+        if any(sparse.issparse(f) for f in Xs):
             try:
                 # since all columns should be numeric before stacking them
                 # in a sparse matrix, `check_array` is used for the
@@ -598,7 +577,6 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
 
             return sparse.hstack(converted_Xs).tocsr()
         else:
-            Xs = [f.toarray() if sparse.issparse(f) else f for f in Xs]
             return np.hstack(Xs)
 
     def _sk_visual_block_(self):
@@ -620,6 +598,25 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
         names, transformers, name_details = zip(*transformers)
         return _VisualBlock('parallel', transformers,
                             names=names, name_details=name_details)
+
+
+def _check_key_type(key, superclass):
+    """
+    Check that a key is of a certain type.
+    If the key is a list, check that all its elements are of the given type.
+
+    Parameters
+    ----------
+    key : object
+    superclass : type
+
+    """
+    if isinstance(key, list):
+        if not all(isinstance(k, superclass) for k in key):
+            return False
+    elif not isinstance(key, superclass):
+        return False
+    return True
 
 
 def _check_X(X):
@@ -740,10 +737,11 @@ def make_column_transformer(*transformers,
     >>> make_column_transformer(
     ...     (StandardScaler(), ['numerical_column']),
     ...     (OneHotEncoder(), ['categorical_column']))
-    ColumnTransformer(transformers=[('standardscaler', StandardScaler(...),
-                                     ['numerical_column']),
-                                    ('onehotencoder', OneHotEncoder(...),
-                                     ['categorical_column'])])
+    ColumnTransformer(transformer_weights=None,
+             transformers=[('standardscaler', StandardScaler(...),
+                            ['numerical_column']),
+                           ('onehotencoder', OneHotEncoder(...),
+                            ['categorical_column'])])
 
     """
     # transformer_weights keyword is not passed through because the user
