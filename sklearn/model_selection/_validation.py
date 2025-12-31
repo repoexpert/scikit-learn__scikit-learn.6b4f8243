@@ -1213,8 +1213,8 @@ def _shuffle(y, groups, random_state):
 def learning_curve(estimator, X, y, *, groups=None,
                    train_sizes=np.linspace(0.1, 1.0, 5), cv=None,
                    scoring=None, exploit_incremental_learning=False,
-                   n_jobs=None, pre_dispatch="all", verbose=0, shuffle=False,
-                   random_state=None, error_score=np.nan, return_times=False,
+                   n_jobs=None, pre_dispatch="all", verbose=0,
+                   error_score=np.nan, return_times=False,
                    fit_params=None):
     """Learning curve.
 
@@ -1300,15 +1300,6 @@ def learning_curve(estimator, X, y, *, groups=None,
     verbose : int, default=0
         Controls the verbosity: the higher, the more messages.
 
-    shuffle : bool, default=False
-        Whether to shuffle training data before taking prefixes of it
-        based on``train_sizes``.
-
-    random_state : int, RandomState instance or None, default=None
-        Used when ``shuffle`` is True. Pass an int for reproducible
-        output across multiple function calls.
-        See :term:`Glossary <random_state>`.
-
     error_score : 'raise' or numeric, default=np.nan
         Value to assign to the score if an error occurs in estimator fitting.
         If set to 'raise', the error is raised.
@@ -1374,30 +1365,23 @@ def learning_curve(estimator, X, y, *, groups=None,
     parallel = Parallel(n_jobs=n_jobs, pre_dispatch=pre_dispatch,
                         verbose=verbose)
 
-    if shuffle:
-        rng = check_random_state(random_state)
-        cv_iter = ((rng.permutation(train), test) for train, test in cv_iter)
-
     if exploit_incremental_learning:
         classes = np.unique(y) if is_classifier(estimator) else None
         out = parallel(delayed(_incremental_fit_estimator)(
             clone(estimator), X, y, classes, train, test, train_sizes_abs,
             scorer, verbose, return_times, error_score=error_score,
             fit_params=fit_params)
-            for train, test in cv_iter
+            for train, test in cv.split(X, y, groups)
         )
         out = np.asarray(out).transpose((2, 1, 0))
     else:
-        train_test_proportions = []
-        for train, test in cv_iter:
-            for n_train_samples in train_sizes_abs:
-                train_test_proportions.append((train[:n_train_samples], test))
-
         results = parallel(delayed(_fit_and_score)(
-            clone(estimator), X, y, scorer, train, test, verbose,
-            parameters=None, fit_params=fit_params, return_train_score=True,
-            error_score=error_score, return_times=return_times)
-            for train, test in train_test_proportions
+            clone(estimator), X, y, scorer, train[:n_train_samples], test,
+            verbose, parameters=None, fit_params=fit_params,
+            return_train_score=True, error_score=error_score,
+            return_times=return_times)
+            for train, test in cv_iter
+            for n_train_samples in train_sizes_abs
         )
         results = _aggregate_score_dicts(results)
         train_scores = results["train_scores"].reshape(-1, n_unique_ticks).T
