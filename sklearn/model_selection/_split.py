@@ -1806,17 +1806,15 @@ def _validate_shuffle_split(n_samples, test_size, train_size,
     test_size_type = np.asarray(test_size).dtype.kind
     train_size_type = np.asarray(train_size).dtype.kind
 
-    if (test_size_type == 'i' and (test_size >= n_samples or test_size <= 0)
-       or test_size_type == 'f' and (test_size <= 0 or test_size >= 1)):
-        raise ValueError('test_size={0} should be either positive and smaller'
-                         ' than the number of samples {1} or a float in the '
-                         '(0, 1) range'.format(test_size, n_samples))
+    if (np.asarray(test_size).dtype.kind == 'i' and
+            test_size >= n_samples):
+        raise ValueError('test_size=%d should be smaller than the number of '
+                         'samples %d' % (test_size, n_samples))
 
-    if (train_size_type == 'i' and (train_size >= n_samples or train_size <= 0)
-       or train_size_type == 'f' and (train_size <= 0 or train_size >= 1)):
-        raise ValueError('train_size={0} should be either positive and smaller'
-                         ' than the number of samples {1} or a float in the '
-                         '(0, 1) range'.format(train_size, n_samples))
+    if (np.asarray(train_size).dtype.kind == 'i' and
+            train_size >= n_samples):
+        raise ValueError("train_size=%d should be smaller than the number of"
+                         " samples %d" % (train_size, n_samples))
 
     if train_size is not None and train_size_type not in ('i', 'f'):
         raise ValueError("Invalid value for train_size: {}".format(train_size))
@@ -1826,8 +1824,8 @@ def _validate_shuffle_split(n_samples, test_size, train_size,
     if (train_size_type == 'f' and test_size_type == 'f' and
             train_size + test_size > 1):
         raise ValueError(
-            'The sum of test_size and train_size = {}, should be in the (0, 1)'
-            ' range. Reduce test_size and/or train_size.'
+            'The sum of test_size and train_size = {}, should be smaller than 1.0. Reduce '
+            'test_size and/or train_size.'
             .format(train_size + test_size))
 
     if test_size_type == 'f':
