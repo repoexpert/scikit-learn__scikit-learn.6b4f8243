@@ -692,18 +692,10 @@ def _score(estimator, X_test, y_test, scorer, error_score="raise"):
     )
     if isinstance(scores, dict):
         for name, score in scores.items():
-            if hasattr(score, 'item'):
-                with suppress(ValueError):
-                    # e.g. unwrap memmapped scalars
-                    score = score.item()
             if not isinstance(score, numbers.Number):
                 raise ValueError(error_msg % (score, type(score), name))
             scores[name] = score
     else:  # scalar
-        if hasattr(scores, 'item'):
-            with suppress(ValueError):
-                # e.g. unwrap memmapped scalars
-                scores = scores.item()
         if not isinstance(scores, numbers.Number):
             raise ValueError(error_msg % (scores, type(scores), scorer))
     return scores
