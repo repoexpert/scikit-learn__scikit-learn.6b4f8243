@@ -457,8 +457,6 @@ class _VectorizerMixin:
                         msg = ("Vocabulary of size %d doesn't contain index "
                                "%d." % (len(vocabulary), i))
                         raise ValueError(msg)
-            if not vocabulary:
-                raise ValueError("empty vocabulary passed to fit")
             self.fixed_vocabulary_ = True
             self.vocabulary_ = dict(vocabulary)
         else:
@@ -1130,9 +1128,6 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
         if not fixed_vocab:
             # disable defaultdict behaviour
             vocabulary = dict(vocabulary)
-            if not vocabulary:
-                raise ValueError("empty vocabulary; perhaps the documents only"
-                                 " contain stop words")
 
         if indptr[-1] > np.iinfo(np.int32).max:  # = 2**31 - 1
             if _IS_32BIT:
