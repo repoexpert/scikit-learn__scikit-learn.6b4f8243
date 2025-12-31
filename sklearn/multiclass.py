@@ -357,22 +357,22 @@ class OneVsRestClassifier(MultiOutputMixin, ClassifierMixin,
         """
         check_is_fitted(self)
 
-        n_samples = _num_samples(X)
         if self.label_binarizer_.y_type_ == "multiclass":
-            maxima = np.empty(n_samples, dtype=float)
+            maxima = np.empty(X.shape[0], dtype=float)
             maxima.fill(-np.inf)
-            argmaxima = np.zeros(n_samples, dtype=int)
+            argmaxima = np.zeros(X.shape[0], dtype=int)
             for i, e in enumerate(self.estimators_):
                 pred = _predict_binary(e, X)
                 np.maximum(maxima, pred, out=maxima)
                 argmaxima[maxima == pred] = i
-            return self.classes_[argmaxima]
+            return self.label_binarizer_.classes_[np.array(argmaxima.T)]
         else:
             if (hasattr(self.estimators_[0], "decision_function") and
                     is_classifier(self.estimators_[0])):
                 thresh = 0
             else:
                 thresh = .5
+            n_samples = _num_samples(X)
             indices = array.array('i')
             indptr = array.array('i', [0])
             for e in self.estimators_:
@@ -411,11 +411,6 @@ class OneVsRestClassifier(MultiOutputMixin, ClassifierMixin,
         # Y[i, j] gives the probability that sample i has the label j.
         # In the multi-label case, these are not disjoint.
         Y = np.array([e.predict_proba(X)[:, 1] for e in self.estimators_]).T
-
-        if len(self.estimators_) == 1:
-            # Only one estimator, but we still want to return probabilities
-            # for two classes.
-            Y = np.concatenate(((1 - Y), Y), axis=1)
 
         if not self.multilabel_:
             # Then, probabilities should be normalized to 1.
