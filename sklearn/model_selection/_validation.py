@@ -540,13 +540,6 @@ def _fit_and_score(estimator, X, y, scorer, train, test, verbose,
         fit_failed : bool
             The estimator failed to fit.
     """
-    if not isinstance(error_score, numbers.Number) and error_score != 'raise':
-        raise ValueError(
-            "error_score must be the string 'raise' or a numeric value. "
-            "(Hint: if using 'raise', please make sure that it has been "
-            "spelled correctly.)"
-        )
-
     progress_msg = ""
     if verbose > 2:
         if split_progress is not None:
@@ -612,17 +605,19 @@ def _fit_and_score(estimator, X, y, scorer, train, test, verbose,
                           "Details: \n%s" %
                           (error_score, format_exc()),
                           FitFailedWarning)
+        else:
+            raise ValueError("error_score must be the string 'raise' or a"
+                             " numeric value. (Hint: if using 'raise', please"
+                             " make sure that it has been spelled correctly.)")
         result["fit_failed"] = True
     else:
         result["fit_failed"] = False
 
         fit_time = time.time() - start_time
-        test_scores = _score(estimator, X_test, y_test, scorer, error_score)
+        test_scores = _score(estimator, X_test, y_test, scorer)
         score_time = time.time() - start_time - fit_time
         if return_train_score:
-            train_scores = _score(
-                estimator, X_train, y_train, scorer, error_score
-            )
+            train_scores = _score(estimator, X_train, y_train, scorer)
 
     if verbose > 1:
         total_time = score_time + fit_time
@@ -657,7 +652,7 @@ def _fit_and_score(estimator, X, y, scorer, train, test, verbose,
     return result
 
 
-def _score(estimator, X_test, y_test, scorer, error_score="raise"):
+def _score(estimator, X_test, y_test, scorer):
     """Compute the score(s) of an estimator on a given test set.
 
     Will return a dict of floats if `scorer` is a dict, otherwise a single
@@ -666,30 +661,13 @@ def _score(estimator, X_test, y_test, scorer, error_score="raise"):
     if isinstance(scorer, dict):
         # will cache method calls if needed. scorer() returns a dict
         scorer = _MultimetricScorer(**scorer)
+    if y_test is None:
+        scores = scorer(estimator, X_test)
+    else:
+        scores = scorer(estimator, X_test, y_test)
 
-    try:
-        if y_test is None:
-            scores = scorer(estimator, X_test)
-        else:
-            scores = scorer(estimator, X_test, y_test)
-    except Exception:
-        if error_score == 'raise':
-            raise
-        else:
-            if isinstance(scorer, _MultimetricScorer):
-                scores = {name: error_score for name in scorer._scorers}
-            else:
-                scores = error_score
-            warnings.warn(
-                f"Scoring failed. The score on this train-test partition for "
-                f"these parameters will be set to {error_score}. Details: \n"
-                f"{format_exc()}",
-                UserWarning,
-            )
-
-    error_msg = (
-        "scoring must return a number, got %s (%s) instead. (scorer=%s)"
-    )
+    error_msg = ("scoring must return a number, got %s (%s) "
+                 "instead. (scorer=%s)")
     if isinstance(scores, dict):
         for name, score in scores.items():
             if hasattr(score, 'item'):
@@ -1383,9 +1361,7 @@ def learning_curve(estimator, X, y, *, groups=None,
         out = parallel(delayed(_incremental_fit_estimator)(
             clone(estimator), X, y, classes, train, test, train_sizes_abs,
             scorer, verbose, return_times, error_score=error_score,
-            fit_params=fit_params)
-            for train, test in cv_iter
-        )
+            fit_params=fit_params) for train, test in cv_iter)
         out = np.asarray(out).transpose((2, 1, 0))
     else:
         train_test_proportions = []
@@ -1397,8 +1373,7 @@ def learning_curve(estimator, X, y, *, groups=None,
             clone(estimator), X, y, scorer, train, test, verbose,
             parameters=None, fit_params=fit_params, return_train_score=True,
             error_score=error_score, return_times=return_times)
-            for train, test in train_test_proportions
-        )
+            for train, test in train_test_proportions)
         results = _aggregate_score_dicts(results)
         train_scores = results["train_scores"].reshape(-1, n_unique_ticks).T
         test_scores = results["test_scores"].reshape(-1, n_unique_ticks).T
