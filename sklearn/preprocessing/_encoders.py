@@ -89,7 +89,7 @@ class _BaseEncoder(TransformerMixin, BaseEstimator):
             if self.categories == 'auto':
                 cats = _unique(Xi)
             else:
-                cats = np.array(self.categories[i], dtype=Xi.dtype)
+                cats = np.array(self.categories[i])
                 if Xi.dtype.kind not in 'OU':
                     sorted_cats = np.sort(cats)
                     error_msg = ("Unsorted categories are not "
