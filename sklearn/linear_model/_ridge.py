@@ -1104,10 +1104,6 @@ class _RidgeGCV(LinearModel):
 
     looe = y - loov = c / diag(G^-1)
 
-    The best score (negative mean squared error or user-provided scoring) is
-    stored in the `best_score_` attribute, and the selected hyperparameter in
-    `alpha_`.
-
     References
     ----------
     http://cbcl.mit.edu/publications/ps/MIT-CSAIL-TR-2007-025.pdf
@@ -1492,80 +1488,45 @@ class _RidgeGCV(LinearModel):
             X, y = _rescale_data(X, y, sample_weight)
             sqrt_sw = np.sqrt(sample_weight)
         else:
-            sqrt_sw = np.ones(n_samples, dtype=X.dtype)
-
-        X_mean, *decomposition = decompose(X, y, sqrt_sw)
+            sqrt_sw = np.ones(X.shape[0], dtype=X.dtype)
 
         scorer = check_scoring(self, scoring=self.scoring, allow_none=True)
         error = scorer is None
 
         n_y = 1 if len(y.shape) == 1 else y.shape[1]
-        n_alphas = 1 if np.ndim(self.alphas) == 0 else len(self.alphas)
-
-        if self.store_cv_values:
-            self.cv_values_ = np.empty(
-                (n_samples * n_y, n_alphas), dtype=X.dtype)
-
-        best_coef, best_score, best_alpha = None, None, None
-
-        for i, alpha in enumerate(np.atleast_1d(self.alphas)):
+        cv_values = np.zeros((n_samples * n_y, len(self.alphas)),
+                             dtype=X.dtype)
+        C = []
+        X_mean, *decomposition = decompose(X, y, sqrt_sw)
+        for i, alpha in enumerate(self.alphas):
             G_inverse_diag, c = solve(
                 float(alpha), y, sqrt_sw, X_mean, *decomposition)
             if error:
                 squared_errors = (c / G_inverse_diag) ** 2
-                if self.alpha_per_target:
-                    alpha_score = -squared_errors.mean(axis=0)
-                else:
-                    alpha_score = -squared_errors.mean()
-                if self.store_cv_values:
-                    self.cv_values_[:, i] = squared_errors.ravel()
+                cv_values[:, i] = squared_errors.ravel()
             else:
                 predictions = y - (c / G_inverse_diag)
-                if self.store_cv_values:
-                    self.cv_values_[:, i] = predictions.ravel()
+                cv_values[:, i] = predictions.ravel()
+            C.append(c)
 
-                if self.is_clf:
-                    identity_estimator = _IdentityClassifier(
-                        classes=np.arange(n_y)
-                    )
-                    alpha_score = scorer(identity_estimator,
-                                         predictions, y.argmax(axis=1))
-                else:
-                    identity_estimator = _IdentityRegressor()
-                    if self.alpha_per_target:
-                        alpha_score = np.array([
-                            scorer(identity_estimator,
-                                   predictions[:, j], y[:, j])
-                            for j in range(n_y)
-                        ])
-                    else:
-                        alpha_score = scorer(identity_estimator,
-                                             predictions.ravel(), y.ravel())
+        if error:
+            best = cv_values.mean(axis=0).argmin()
+        else:
+            # The scorer want an object that will make the predictions but
+            # they are already computed efficiently by _RidgeGCV. This
+            # identity_estimator will just return them
+            def identity_estimator():
+                pass
+            identity_estimator.decision_function = lambda y_predict: y_predict
+            identity_estimator.predict = lambda y_predict: y_predict
 
-            # Keep track of the best model
-            if best_score is None:
-                # initialize
-                if self.alpha_per_target and n_y > 1:
-                    best_coef = c
-                    best_score = np.atleast_1d(alpha_score)
-                    best_alpha = np.full(n_y, alpha)
-                else:
-                    best_coef = c
-                    best_score = alpha_score
-                    best_alpha = alpha
-            else:
-                # update
-                if self.alpha_per_target and n_y > 1:
-                    to_update = alpha_score > best_score
-                    best_coef[:, to_update] = c[:, to_update]
-                    best_score[to_update] = alpha_score[to_update]
-                    best_alpha[to_update] = alpha
-                elif alpha_score > best_score:
-                    best_coef, best_score, best_alpha = c, alpha_score, alpha
+            # signature of scorer is (estimator, X, y)
+            out = [scorer(identity_estimator, cv_values[:, i], y.ravel())
+                   for i in range(len(self.alphas))]
+            best = np.argmax(out)
 
-        self.alpha_ = best_alpha
-        self.best_score_ = best_score
-        self.dual_coef_ = best_coef
+        self.alpha_ = self.alphas[best]
+        self.dual_coef_ = C[best]
         self.coef_ = safe_sparse_dot(self.dual_coef_.T, X)
 
         X_offset += X_mean * X_scale
@@ -1573,10 +1534,10 @@ class _RidgeGCV(LinearModel):
 
         if self.store_cv_values:
             if len(y.shape) == 1:
-                cv_values_shape = n_samples, n_alphas
+                cv_values_shape = n_samples, len(self.alphas)
             else:
-                cv_values_shape = n_samples, n_y, n_alphas
-            self.cv_values_ = self.cv_values_.reshape(cv_values_shape)
+                cv_values_shape = n_samples, n_y, len(self.alphas)
+            self.cv_values_ = cv_values.reshape(cv_values_shape)
 
         return self
 
