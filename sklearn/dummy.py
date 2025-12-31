@@ -41,8 +41,6 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
           set's class distribution.
         * "most_frequent": always predicts the most frequent label in the
           training set.
-        * "prior": always predicts the class that maximizes the class prior
-          (like "most_frequent") and ``predict_proba`` returns the class prior.
         * "uniform": generates predictions uniformly at random.
         * "constant": always predicts a constant label that is provided by
           the user. This is useful for metrics that evaluate a non-majority
@@ -120,7 +118,7 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
         self : object
         """
         allowed_strategies = ("most_frequent", "stratified", "uniform",
-                              "constant", "prior")
+                              "constant")
 
         if self.strategy not in allowed_strategies:
             raise ValueError("Unknown strategy type: %s, expected one of %s."
@@ -187,7 +185,8 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
         return self
 
     def predict(self, X):
-        """Perform classification on test vectors X.
+        """
+        Perform classification on test vectors X.
 
         Parameters
         ----------
@@ -224,7 +223,7 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
 
         if self.sparse_output_:
             class_prob = None
-            if self._strategy in ("most_frequent", "prior"):
+            if self._strategy == "most_frequent":
                 classes_ = [np.array([cp.argmax()]) for cp in class_prior_]
 
             elif self._strategy == "stratified":
@@ -240,7 +239,7 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
             y = _random_choice_csc(n_samples, classes_, class_prob,
                                    self.random_state)
         else:
-            if self._strategy in ("most_frequent", "prior"):
+            if self._strategy == "most_frequent":
                 y = np.tile([classes_[k][class_prior_[k].argmax()] for
                              k in range(self.n_outputs_)], [n_samples, 1])
 
@@ -301,8 +300,6 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
                 ind = class_prior_[k].argmax()
                 out = np.zeros((n_samples, n_classes_[k]), dtype=np.float64)
                 out[:, ind] = 1.0
-            elif self._strategy == "prior":
-                out = np.ones((n_samples, 1)) * class_prior_[k]
 
             elif self._strategy == "stratified":
                 out = rs.multinomial(1, class_prior_[k], size=n_samples)
