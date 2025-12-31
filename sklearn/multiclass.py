@@ -442,8 +442,6 @@ class OneVsRestClassifier(MultiOutputMixin, ClassifierMixin,
                 scikit-learn conventions for binary classification.
         """
         check_is_fitted(self)
-        if len(self.estimators_) == 1:
-            return self.estimators_[0].decision_function(X)
         return np.array([est.decision_function(X).ravel()
                          for est in self.estimators_]).T
 
@@ -722,8 +720,6 @@ class OneVsOneClassifier(MetaEstimatorMixin, ClassifierMixin, BaseEstimator):
             Predicted multi-class targets.
         """
         Y = self.decision_function(X)
-        if self.n_classes_ == 2:
-            return self.classes_[(Y > 0).astype(int)]
         return self.classes_[Y.argmax(axis=1)]
 
     def decision_function(self, X):
@@ -761,8 +757,7 @@ class OneVsOneClassifier(MetaEstimatorMixin, ClassifierMixin, BaseEstimator):
                                  for est, Xi in zip(self.estimators_, Xs)]).T
         Y = _ovr_decision_function(predictions,
                                    confidences, len(self.classes_))
-        if self.n_classes_ == 2:
-            return Y[:, 1]
+
         return Y
 
     @property
