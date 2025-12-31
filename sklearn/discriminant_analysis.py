@@ -33,10 +33,10 @@ def _cov(X, shrinkage=None, covariance_estimator=None):
     """Estimate covariance matrix (using optional covariance_estimator).
     Parameters
     ----------
-    X : array-like of shape (n_samples, n_features)
+    X : array-like, shape (n_samples, n_features)
         Input data.
 
-    shrinkage : {'empirical', 'auto'} or float, default=None
+    shrinkage : string or float, optional
         Shrinkage parameter, possible values:
           - None or 'empirical': no shrinkage (default).
           - 'auto': automatic shrinkage using the Ledoit-Wolf lemma.
@@ -57,7 +57,7 @@ def _cov(X, shrinkage=None, covariance_estimator=None):
 
     Returns
     -------
-    s : ndarray of shape (n_features, n_features)
+    s : array, shape (n_features, n_features)
         Estimated covariance matrix.
     """
     if covariance_estimator is None:
@@ -96,15 +96,15 @@ def _class_means(X, y):
 
     Parameters
     ----------
-    X : array-like of shape (n_samples, n_features)
+    X : array-like, shape (n_samples, n_features)
         Input data.
 
-    y : array-like of shape (n_samples,) or (n_samples, n_targets)
+    y : array-like, shape (n_samples,) or (n_samples, n_targets)
         Target values.
 
     Returns
     -------
-    means : array-like of shape (n_classes, n_features)
+    means : array-like, shape (n_classes, n_features)
         Class means.
     """
     classes, y = np.unique(y, return_inverse=True)
@@ -122,16 +122,16 @@ def _class_cov(X, y, priors, shrinkage=None, covariance_estimator=None):
 
     Parameters
     ----------
-    X : array-like of shape (n_samples, n_features)
+    X : array-like, shape (n_samples, n_features)
         Input data.
 
-    y : array-like of shape (n_samples,) or (n_samples, n_targets)
+    y : array-like, shape (n_samples,) or (n_samples, n_targets)
         Target values.
 
-    priors : array-like of shape (n_classes,)
+    priors : array-like, shape (n_classes,)
         Class priors.
 
-    shrinkage : 'auto' or float, default=None
+    shrinkage : string or float, optional
         Shrinkage parameter, possible values:
           - None: no shrinkage (default).
           - 'auto': automatic shrinkage using the Ledoit-Wolf lemma.
@@ -151,8 +151,8 @@ def _class_cov(X, y, priors, shrinkage=None, covariance_estimator=None):
 
     Returns
     -------
-    cov : array-like of shape (n_features, n_features)
-        Weighted within-class covariance matrix
+    cov : array-like, shape (n_features, n_features)
+        Class covariance matrix.
     """
     classes = np.unique(y)
     cov = np.zeros(shape=(X.shape[1], X.shape[1]))
@@ -185,17 +185,15 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
 
     Parameters
     ----------
-    solver : {'svd', 'lsqr', 'eigen'}, default='svd'
+    solver : string, optional
         Solver to use, possible values:
           - 'svd': Singular value decomposition (default).
             Does not compute the covariance matrix, therefore this solver is
             recommended for data with a large number of features.
-          - 'lsqr': Least squares solution.
-            Can be combined with shrinkage or custom covariance estimator.
-          - 'eigen': Eigenvalue decomposition.
-            Can be combined with shrinkage or custom covariance estimator.
+          - 'lsqr': Least squares solution, can be combined with shrinkage.
+          - 'eigen': Eigenvalue decomposition, can be combined with shrinkage.
 
-    shrinkage : 'auto' or float, default=None
+    shrinkage : string or float, optional
         Shrinkage parameter, possible values:
           - None: no shrinkage (default).
           - 'auto': automatic shrinkage using the Ledoit-Wolf lemma.
@@ -204,28 +202,24 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
         This should be left to None if `covariance_estimator` is used.
         Note that shrinkage works only with 'lsqr' and 'eigen' solvers.
 
-    priors : array-like of shape (n_classes,), default=None
+    priors : array, optional, shape (n_classes,)
         The class prior probabilities. By default, the class proportions are
         inferred from the training data.
 
-    n_components : int, default=None
+    n_components : int, optional (default=None)
         Number of components (<= min(n_classes - 1, n_features)) for
         dimensionality reduction. If None, will be set to
         min(n_classes - 1, n_features). This parameter only affects the
         `transform` method.
 
-    store_covariance : bool, default=False
-        If True, explicitely compute the weighted within-class covariance
-        matrix when solver is 'svd'. The matrix is always computed
-        and stored for the other solvers.
+    store_covariance : bool, optional
+        Additionally compute class covariance matrix (default False), used
+        only in 'svd' solver.
 
         .. versionadded:: 0.17
 
-    tol : float, default=1.0e-4
-        Absolute threshold for a singular value of X to be considered
-        significant, used to estimate the rank of X. Dimensions whose
-        singular values are non-significant are discarded. Only used if
-        solver is 'svd'.
+    tol : float, optional, (default 1.0e-4)
+        Threshold used for rank estimation in SVD solver.
 
         .. versionadded:: 0.17
 
@@ -245,39 +239,35 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
 
     Attributes
     ----------
-    coef_ : ndarray of shape (n_features,) or (n_classes, n_features)
+    coef_ : array, shape (n_features,) or (n_classes, n_features)
         Weight vector(s).
 
-    intercept_ : ndarray of shape (n_classes,)
+    intercept_ : array, shape (n_classes,)
         Intercept term.
 
-    covariance_ : array-like of shape (n_features, n_features)
-        Weighted within-class covariance matrix. It corresponds to
-        `sum_k prior_k * C_k` where `C_k` is the covariance matrix of the
-        samples in class `k`. The `C_k` are estimated using the (potentially
-        shrunk) biased estimator of covariance. If solver is 'svd', only
-        exists when `store_covariance` is True.
+    covariance_ : array-like, shape (n_features, n_features)
+        Covariance matrix (shared by all classes).
 
-    explained_variance_ratio_ : ndarray of shape (n_components,)
+    explained_variance_ratio_ : array, shape (n_components,)
         Percentage of variance explained by each of the selected components.
         If ``n_components`` is not set then all components are stored and the
         sum of explained variances is equal to 1.0. Only available when eigen
         or svd solver is used.
 
-    means_ : array-like of shape (n_classes, n_features)
+    means_ : array-like, shape (n_classes, n_features)
         Class-wise means.
 
-    priors_ : array-like of shape (n_classes,)
+    priors_ : array-like, shape (n_classes,)
         Class priors (sum to 1).
 
-    scalings_ : array-like of shape (rank, n_classes - 1)
+    scalings_ : array-like, shape (rank, n_classes - 1)
         Scaling of the features in the space spanned by the class centroids.
         Only available for 'svd' and 'eigen' solvers.
 
-    xbar_ : array-like of shape (n_features,)
+    xbar_ : array-like, shape (n_features,)
         Overall mean. Only present if solver is 'svd'.
 
-    classes_ : array-like of shape (n_classes,)
+    classes_ : array-like, shape (n_classes,)
         Unique class labels.
 
     See Also
@@ -298,7 +288,7 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
     """
 
     def __init__(self, solver='svd', shrinkage=None, priors=None,
-                 n_components=None, store_covariance=False, tol=1e-4,
+                 n_components=None, store_covariance=False, tol=1.0e-4,
                  covariance_estimator=None):
         self.solver = solver
         self.shrinkage = shrinkage
@@ -320,15 +310,15 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
 
         Parameters
         ----------
-        X : array-like of shape (n_samples, n_features)
+        X : array-like, shape (n_samples, n_features)
             Training data.
 
-        y : array-like of shape (n_samples,) or (n_samples, n_classes)
+        y : array-like, shape (n_samples,) or (n_samples, n_classes)
             Target values.
 
-        shrinkage : 'auto', float or None
+        shrinkage : string or float, optional
             Shrinkage parameter, possible values:
-              - None: no shrinkage.
+              - None: no shrinkage (default).
               - 'auto': automatic shrinkage using the Ledoit-Wolf lemma.
               - float between 0 and 1: fixed shrinkage parameter.
 
@@ -373,15 +363,15 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
 
         Parameters
         ----------
-        X : array-like of shape (n_samples, n_features)
+        X : array-like, shape (n_samples, n_features)
             Training data.
 
-        y : array-like of shape (n_samples,) or (n_samples, n_targets)
+        y : array-like, shape (n_samples,) or (n_samples, n_targets)
             Target values.
 
-        shrinkage : 'auto', float or None
+        shrinkage : string or float, optional
             Shrinkage parameter, possible values:
-              - None: no shrinkage.
+              - None: no shrinkage (default).
               - 'auto': automatic shrinkage using the Ledoit-Wolf lemma.
               - float between 0 and 1: fixed shrinkage constant.
 
@@ -431,10 +421,10 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
 
         Parameters
         ----------
-        X : array-like of shape (n_samples, n_features)
+        X : array-like, shape (n_samples, n_features)
             Training data.
 
-        y : array-like of shape (n_samples,) or (n_samples, n_targets)
+        y : array-like, shape (n_samples,) or (n_samples, n_targets)
             Target values.
         """
         n_samples, n_features = X.shape
@@ -499,13 +489,13 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
 
         Parameters
         ----------
-        X : array-like of shape (n_samples, n_features)
+        X : array-like, shape (n_samples, n_features)
             Training data.
 
-        y : array-like of shape (n_samples,)
+        y : array, shape (n_samples,)
             Target values.
         """
-        X, y = self._validate_data(X, y, ensure_min_samples=2, estimator=self,
+        X, y = check_X_y(X, y, ensure_min_samples=2, estimator=self,
                                    dtype=[np.float64, np.float32])
         self.classes_ = unique_labels(y)
         n_samples, _ = X.shape
@@ -573,12 +563,12 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
 
         Parameters
         ----------
-        X : array-like of shape (n_samples, n_features)
+        X : array-like, shape (n_samples, n_features)
             Input data.
 
         Returns
         -------
-        X_new : ndarray of shape (n_samples, n_components)
+        X_new : array, shape (n_samples, n_components)
             Transformed data.
         """
         if self.solver == 'lsqr':
@@ -599,12 +589,12 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
 
         Parameters
         ----------
-        X : array-like of shape (n_samples, n_features)
+        X : array-like, shape (n_samples, n_features)
             Input data.
 
         Returns
         -------
-        C : ndarray of shape (n_samples, n_classes)
+        C : array, shape (n_samples, n_classes)
             Estimated probabilities.
         """
         check_is_fitted(self)
@@ -621,17 +611,15 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
 
         Parameters
         ----------
-        X : array-like of shape (n_samples, n_features)
+        X : array-like, shape (n_samples, n_features)
             Input data.
 
         Returns
         -------
-        C : ndarray of shape (n_samples, n_classes)
+        C : array, shape (n_samples, n_classes)
             Estimated log probabilities.
         """
-        prediction = self.predict_proba(X)
-        prediction[prediction == 0.0] += np.finfo(prediction.dtype).tiny
-        return np.log(prediction)
+        return np.log(self.predict_proba(X))
 
     def decision_function(self, X):
         """Apply decision function to an array of samples.
@@ -673,27 +661,21 @@ class QuadraticDiscriminantAnalysis(ClassifierMixin, BaseEstimator):
 
     Parameters
     ----------
-    priors : ndarray of shape (n_classes,), default=None
-        Class priors. By default, the class proportions are inferred from the
-        training data.
+    priors : array, optional, shape = [n_classes]
+        Priors on classes
 
-    reg_param : float, default=0.0
-        Regularizes the per-class covariance estimates by transforming S2 as
-        ``S2 = (1 - reg_param) * S2 + reg_param * np.eye(n_features)``,
-        where S2 corresponds to the `scaling_` attribute of a given class.
+    reg_param : float, optional
+        Regularizes the covariance estimate as
+        ``(1-reg_param)*Sigma + reg_param*np.eye(n_features)``
 
-    store_covariance : bool, default=False
-        If True, the class covariance matrices are explicitely computed and
-        stored in the `self.covariance_` attribute.
+    store_covariance : boolean
+        If True the covariance matrices are computed and stored in the
+        `self.covariance_` attribute.
 
         .. versionadded:: 0.17
 
-    tol : float, default=1.0e-4
-        Absolute threshold for a singular value to be considered significant,
-        used to estimate the rank of `Xk` where `Xk` is the centered matrix
-        of samples in class k. This parameter does not affect the
-        predictions. It only controls a warning that is raised when features
-        are considered to be colinear.
+    tol : float, optional, default 1.0e-4
+        Threshold used for rank estimation.
 
         .. versionadded:: 0.17
 
@@ -708,26 +690,26 @@ class QuadraticDiscriminantAnalysis(ClassifierMixin, BaseEstimator):
     means_ : array-like of shape (n_classes, n_features)
         Class-wise means.
 
-    priors_ : array-like of shape (n_classes,)
+    priors_ : array-like of shape (n_classes)
         Class priors (sum to 1).
 
-    rotations_ : list of len n_classes of ndarray of shape (n_features, n_k)
-        For each class k an array of shape (n_features, n_k), where
+    rotations_ : list of arrays
+        For each class k an array of shape [n_features, n_k], with
         ``n_k = min(n_features, number of elements in class k)``
         It is the rotation of the Gaussian distribution, i.e. its
         principal axis. It corresponds to `V`, the matrix of eigenvectors
         coming from the SVD of `Xk = U S Vt` where `Xk` is the centered
         matrix of samples from class k.
 
-    scalings_ : list of len n_classes of ndarray of shape (n_k,)
-        For each class, contains the scaling of
-        the Gaussian distributions along its principal axes, i.e. the
+    scalings_ : list of arrays
+        For each class k an array of shape [n_k]. It contains the scaling
+        of the Gaussian distributions along its principal axes, i.e. the
         variance in the rotated coordinate system. It corresponds to `S^2 /
         (n_samples - 1)`, where `S` is the diagonal matrix of singular values
         from the SVD of `Xk`, where `Xk` is the centered matrix of samples
         from class k.
 
-    classes_ : ndarray of shape (n_classes,)
+    classes_ : array-like, shape (n_classes,)
         Unique class labels.
 
     Examples
@@ -746,12 +728,11 @@ class QuadraticDiscriminantAnalysis(ClassifierMixin, BaseEstimator):
     --------
     LinearDiscriminantAnalysis : Linear Discriminant Analysis.
     """
-    @_deprecate_positional_args
-    def __init__(self, *, priors=None, reg_param=0., store_covariance=False,
+    def __init__(self, priors=None, reg_param=0., store_covariances=None,
                  tol=1.0e-4):
-        self.priors = np.asarray(priors) if priors is not None else None
+        self.priors = priors
         self.reg_param = reg_param
-        self.store_covariance = store_covariance
+        self.store_covariances = store_covariances
         self.tol = tol
 
     def fit(self, X, y):
@@ -770,10 +751,10 @@ class QuadraticDiscriminantAnalysis(ClassifierMixin, BaseEstimator):
             Training vector, where n_samples is the number of samples and
             n_features is the number of features.
 
-        y : array-like of shape (n_samples,)
+        y : array, shape = [n_samples]
             Target values (integers)
         """
-        X, y = self._validate_data(X, y)
+        X, y = check_X_y(X, y)
         check_classification_targets(y)
         self.classes_, y = np.unique(y, return_inverse=True)
         n_samples, n_features = X.shape
