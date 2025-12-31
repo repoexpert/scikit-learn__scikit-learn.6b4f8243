@@ -46,7 +46,7 @@ class _BaseNB(ClassifierMixin, BaseEstimator, metaclass=ABCMeta):
     def _joint_log_likelihood(self, X):
         """Compute the unnormalized posterior log probability of X
 
-        I.e. ``log P(c) + log P(x|c)`` for all rows x of X, as an array-like of
+        I.e. log P(c) + log P(x|c) for all rows x of X, as an array-like of
         shape (n_classes, n_samples).
 
         Input is passed to _joint_log_likelihood as-is by predict,
@@ -144,7 +144,7 @@ class GaussianNB(_BaseNB):
     class_count_ : ndarray of shape (n_classes,)
         number of training samples observed in each class.
 
-    class_prior_ : ndarray of shape (n_classes,)
+    class_prior : ndarray of shape (n_classes,)
         probability of each class.
 
     classes_ : ndarray of shape (n_classes,)
@@ -153,10 +153,10 @@ class GaussianNB(_BaseNB):
     epsilon_ : float
         absolute additive value to variances
 
-    sigma_ : ndarray of shape (n_classes, n_features)
+    sigma : ndarray of shape (n_classes, n_features)
         variance of each feature per class
 
-    theta_ : ndarray of shape (n_classes, n_features)
+    theta : ndarray of shape (n_classes, n_features)
         mean of each feature per class
 
     Examples
@@ -376,8 +376,8 @@ class GaussianNB(_BaseNB):
             # initialize various cumulative counters
             n_features = X.shape[1]
             n_classes = len(self.classes_)
-            self.theta_ = np.zeros((n_classes, n_features))
-            self.sigma_ = np.zeros((n_classes, n_features))
+            self.theta = np.zeros((n_classes, n_features))
+            self.sigma = np.zeros((n_classes, n_features))
 
             self.class_count_ = np.zeros(n_classes, dtype=np.float64)
 
@@ -395,17 +395,17 @@ class GaussianNB(_BaseNB):
                 # Check that the prior are non-negative
                 if (priors < 0).any():
                     raise ValueError('Priors must be non-negative.')
-                self.class_prior_ = priors
+                self.class_prior = priors
             else:
                 # Initialize the priors to zeros for each class
-                self.class_prior_ = np.zeros(len(self.classes_),
+                self.class_prior = np.zeros(len(self.classes_),
                                              dtype=np.float64)
         else:
-            if X.shape[1] != self.theta_.shape[1]:
+            if X.shape[1] != self.theta.shape[1]:
                 msg = "Number of features %d does not match previous data %d."
-                raise ValueError(msg % (X.shape[1], self.theta_.shape[1]))
+                raise ValueError(msg % (X.shape[1], self.theta.shape[1]))
             # Put epsilon back in each time
-            self.sigma_[:, :] -= self.epsilon_
+            self.sigma[:, :] -= self.epsilon_
 
         classes = self.classes_
 
@@ -429,29 +429,29 @@ class GaussianNB(_BaseNB):
                 N_i = X_i.shape[0]
 
             new_theta, new_sigma = self._update_mean_variance(
-                self.class_count_[i], self.theta_[i, :], self.sigma_[i, :],
+                self.class_count_[i], self.theta[i, :], self.sigma[i, :],
                 X_i, sw_i)
 
-            self.theta_[i, :] = new_theta
-            self.sigma_[i, :] = new_sigma
+            self.theta[i, :] = new_theta
+            self.sigma[i, :] = new_sigma
             self.class_count_[i] += N_i
 
-        self.sigma_[:, :] += self.epsilon_
+        self.sigma[:, :] += self.epsilon_
 
         # Update if only no priors is provided
         if self.priors is None:
             # Empirical prior, with sample_weight taken into account
-            self.class_prior_ = self.class_count_ / self.class_count_.sum()
+            self.class_prior = self.class_count_ / self.class_count_.sum()
 
         return self
 
     def _joint_log_likelihood(self, X):
         joint_log_likelihood = []
         for i in range(np.size(self.classes_)):
-            jointi = np.log(self.class_prior_[i])
-            n_ij = - 0.5 * np.sum(np.log(2. * np.pi * self.sigma_[i, :]))
-            n_ij -= 0.5 * np.sum(((X - self.theta_[i, :]) ** 2) /
-                                 (self.sigma_[i, :]), 1)
+            jointi = np.log(self.class_prior[i])
+            n_ij = - 0.5 * np.sum(np.log(2. * np.pi * self.sigma[i, :]))
+            n_ij -= 0.5 * np.sum(((X - self.theta[i, :]) ** 2) /
+                                 (self.sigma[i, :]), 1)
             joint_log_likelihood.append(jointi + n_ij)
 
         joint_log_likelihood = np.array(joint_log_likelihood).T
@@ -851,7 +851,7 @@ class ComplementNB(_BaseDiscreteNB):
         as a linear model.
 
         .. deprecated:: 0.24
-            ``coef_`` is deprecated in 0.24 and will be removed in 1.1
+            ``intercept_`` is deprecated in 0.24 and will be removed in 1.1
             (renaming of 0.26).
 
     n_features_ : int
