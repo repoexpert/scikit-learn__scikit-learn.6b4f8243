@@ -111,21 +111,28 @@ def _assert_all_finite(X, allow_nan=False, msg_dtype=None):
             raise ValueError("Input contains NaN")
 
 
-@_deprecate_positional_args
-def assert_all_finite(X, *, allow_nan=False):
-    """Throw a ValueError if X contains NaN or infinity.
-
-    Parameters
-    ----------
-    X : {ndarray, sparse matrix}
-
-    allow_nan : bool, default=False
-    """
-    _assert_all_finite(X.data if sp.issparse(X) else X, allow_nan)
+def assert_all_finite(X):
+    """Throw a ValueError if X contains NaN or infinity."""
+    _assert_all_finite(X.data if sp.issparse(X) else X)
 
 
-@_deprecate_positional_args
-def as_float_array(X, *, copy=True, force_all_finite=True):
+def safe_asarray(X, dtype=None, order=None, copy=False):
+    """Convert X to an array or sparse matrix.
+
+    Prevents copying X when possible; sparse matrices are passed through."""
+    if sp.issparse(X):
+        if copy:
+            X = X.copy()
+        assert_all_finite(X.data)
+        # enforces dtype on data array (order should be kept the same).
+        X.data = np.asarray(X.data, dtype=dtype)
+    else:
+        X = np.array(X, dtype=dtype, order=order, copy=copy)
+        assert_all_finite(X)
+    return X
+
+
+def as_float_array(X, copy=True):
     """Converts an array-like to an array of floats.
 
     The new dtype will be np.float32 or np.float64, depending on the original
@@ -139,32 +146,10 @@ def as_float_array(X, *, copy=True, force_all_finite=True):
     copy : bool, default=True
         If True, a copy of X will be created. If False, a copy may still be
         returned if X's dtype is not a floating point type.
-
-    force_all_finite : bool or 'allow-nan', default=True
-        Whether to raise an error on np.inf, np.nan, pd.NA in X. The
-        possibilities are:
-
-        - True: Force all values of X to be finite.
-        - False: accepts np.inf, np.nan, pd.NA in X.
-        - 'allow-nan': accepts only np.nan and pd.NA values in X. Values cannot
-          be infinite.
-
-        .. versionadded:: 0.20
-           ``force_all_finite`` accepts the string ``'allow-nan'``.
-
-        .. versionchanged:: 0.23
-           Accepts `pd.NA` and converts it into `np.nan`
-
-    Returns
-    -------
-    XT : {ndarray, sparse matrix}
-        An array of type float.
     """
     if isinstance(X, np.matrix) or (not isinstance(X, np.ndarray)
                                     and not sp.issparse(X)):
-        return check_array(X, accept_sparse=['csr', 'csc', 'coo'],
-                           dtype=np.float64, copy=copy,
-                           force_all_finite=force_all_finite, ensure_2d=False)
+        return safe_asarray(X, dtype=np.float64, copy=copy)
     elif sp.issparse(X) and X.dtype in [np.float32, np.float64]:
         return X.copy() if copy else X
     elif X.dtype in [np.float32, np.float64]:  # is numpy array
