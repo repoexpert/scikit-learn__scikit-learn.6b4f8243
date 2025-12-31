@@ -230,9 +230,6 @@ class KBinsDiscretizer(TransformerMixin, BaseEstimator):
                 categories=[np.arange(i) for i in self.n_bins_],
                 sparse=self.encode == 'onehot',
                 dtype=output_dtype)
-            # Fit the OneHotEncoder with toy datasets
-            # so that it's ready for use after the KBinsDiscretizer is fitted
-            self._encoder.fit(np.zeros((1, len(self.n_bins_))))
 
         return self
 
@@ -306,16 +303,7 @@ class KBinsDiscretizer(TransformerMixin, BaseEstimator):
         if self.encode == 'ordinal':
             return Xt
 
-        dtype_init = None
-        if 'onehot' in self.encode:
-            dtype_init = self._encoder.dtype
-            self._encoder.dtype = Xt.dtype
-        try:
-            Xt_enc = self._encoder.transform(Xt)
-        finally:
-            # revert the initial dtype to avoid modifying self.
-            self._encoder.dtype = dtype_init
-        return Xt_enc
+        return self._encoder.fit_transform(Xt)
 
     def inverse_transform(self, Xt):
         """
