@@ -36,7 +36,7 @@ from ..utils.sparsefuncs import mean_variance_axis, inplace_column_scale
 from ..utils.fixes import sparse_lsqr
 from ..utils._seq_dataset import ArrayDataset32, CSRDataset32
 from ..utils._seq_dataset import ArrayDataset64, CSRDataset64
-from ..utils.validation import check_is_fitted, _check_sample_weight
+from ..utils.validation import check_is_fitted
 from ..utils.fixes import delayed
 from ..preprocessing import normalize as f_normalize
 
@@ -121,6 +121,7 @@ def _preprocess_data(X, y, fit_intercept, normalize=False, copy=True,
     This is here because nearly all linear models will want their data to be
     centered. This function also systematically makes y consistent with X.dtype
     """
+
     if isinstance(sample_weight, numbers.Number):
         sample_weight = None
     if sample_weight is not None:
@@ -184,18 +185,9 @@ def _preprocess_data(X, y, fit_intercept, normalize=False, copy=True,
 # sample_weight makes the refactoring tricky.
 
 def _rescale_data(X, y, sample_weight):
-    """Rescale data sample-wise by square root of sample_weight.
-
-    For many linear models, this enables easy support for sample_weight.
-
-    Returns
-    -------
-    X_rescaled : {array-like, sparse matrix}
-
-    y_rescaled : {array-like, sparse matrix}
-    """
+    """Rescale data so as to support sample_weight"""
     n_samples = X.shape[0]
-    sample_weight = np.asarray(sample_weight)
+    sample_weight = np.array(sample_weight)
     if sample_weight.ndim == 0:
         sample_weight = np.full(n_samples, sample_weight,
                                 dtype=sample_weight.dtype)
@@ -429,7 +421,7 @@ class LinearRegression(MultiOutputMixin, RegressorMixin, LinearModel):
 
     Attributes
     ----------
-    coef_ : array of shape (n_features, ) or (n_targets, n_features)
+    coef_ : array, shape (n_features, ) or (n_targets, n_features)
         Estimated coefficients for the linear regression problem.
         If multiple targets are passed during the fit (y 2D), this
         is a 2D array of shape (n_targets, n_features), while if only
@@ -438,10 +430,10 @@ class LinearRegression(MultiOutputMixin, RegressorMixin, LinearModel):
     rank_ : int
         Rank of matrix `X`. Only available when `X` is dense.
 
-    singular_ : array of shape (min(X, y),)
+    singular_ : array, shape (min(X, y),)
         Singular values of `X`. Only available when `X` is dense.
 
-    intercept_ : float or array of shape (n_targets,)
+    intercept_ : float | array, shape = (n_targets,)
         Independent term in the linear model. Set to 0.0 if
         `fit_intercept = False`.
 
@@ -494,13 +486,13 @@ class LinearRegression(MultiOutputMixin, RegressorMixin, LinearModel):
 
         Parameters
         ----------
-        X : {array-like, sparse matrix} of shape (n_samples, n_features)
+        X : array-like or sparse matrix, shape (n_samples, n_features)
             Training data
 
-        y : array-like of shape (n_samples,) or (n_samples, n_targets)
+        y : array_like, shape (n_samples, n_targets)
             Target values. Will be cast to X's dtype if necessary
 
-        sample_weight : array-like of shape (n_samples,), default=None
+        sample_weight : numpy array of shape [n_samples]
             Individual weights for each sample
 
             .. versionadded:: 0.17
@@ -515,12 +507,11 @@ class LinearRegression(MultiOutputMixin, RegressorMixin, LinearModel):
 
         accept_sparse = False if self.positive else ['csr', 'csc', 'coo']
 
-        X, y = self._validate_data(X, y, accept_sparse=accept_sparse,
-                                   y_numeric=True, multi_output=True)
+        X, y = check_X_y(X, y, accept_sparse=['csr', 'csc', 'coo'],
+                         y_numeric=True, multi_output=True)
 
-        if sample_weight is not None:
-            sample_weight = _check_sample_weight(sample_weight, X,
-                                                 dtype=X.dtype)
+        if sample_weight is not None and np.asarray(sample_weight).ndim > 1:
+            raise ValueError("Sample weights must be 1D array or scalar")
 
         X, y, X_offset, y_offset, X_scale = self._preprocess_data(
             X, y, fit_intercept=self.fit_intercept, normalize=self.normalize,

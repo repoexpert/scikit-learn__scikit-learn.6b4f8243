@@ -12,8 +12,8 @@ from scipy import linalg
 from ._base import LinearModel, _rescale_data
 from ..base import RegressorMixin
 from ..utils.extmath import fast_logdet
+from ..utils import check_X_y
 from scipy.linalg import pinvh
-from ..utils.validation import _check_sample_weight
 from ..utils.validation import _deprecate_positional_args
 
 
@@ -178,7 +178,7 @@ class BayesianRidge(RegressorMixin, LinearModel):
 
         Parameters
         ----------
-        X : ndarray of shape (n_samples, n_features)
+        X : ndarray of shape (n_samples,n_features)
             Training data
         y : ndarray of shape (n_samples,)
             Target values. Will be cast to X's dtype if necessary
@@ -198,11 +198,7 @@ class BayesianRidge(RegressorMixin, LinearModel):
             raise ValueError('n_iter should be greater than or equal to 1.'
                              ' Got {!r}.'.format(self.n_iter))
 
-        X, y = self._validate_data(X, y, dtype=np.float64, y_numeric=True)
-
-        if sample_weight is not None:
-            sample_weight = _check_sample_weight(sample_weight, X,
-                                                 dtype=X.dtype)
+        X, y = check_X_y(X, y, dtype=np.float64, y_numeric=True)
 
         X, y, X_offset_, y_offset_, X_scale_ = self._preprocess_data(
             X, y, self.fit_intercept, self.normalize, self.copy_X,
