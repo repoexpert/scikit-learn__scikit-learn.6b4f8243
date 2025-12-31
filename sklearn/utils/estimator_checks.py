@@ -24,6 +24,8 @@ from ._testing import SkipTest
 from ._testing import ignore_warnings
 from ._testing import create_memmap_backed_data
 from ._testing import raises
+from ._testing import assert_raises
+from ._testing import assert_raises_regex
 from . import is_scalar_nan
 
 from ..linear_model import LogisticRegression
@@ -72,7 +74,7 @@ CROSS_DECOMPOSITION = ['PLSCanonical', 'PLSRegression', 'CCA', 'PLSSVD']
 
 def _yield_checks(estimator):
     name = estimator.__class__.__name__
-    tags = _safe_tags(estimator)
+    tags = estimator._get_tags()
     pairwise = _is_pairwise(estimator)
 
     yield check_no_attributes_set_in_init
@@ -162,16 +164,18 @@ def check_supervised_y_no_nan(name, estimator_orig):
     y = np.full(10, np.inf)
     y = _enforce_estimator_tags_y(estimator, y)
 
-    match = (
-        "Input contains NaN, infinity or a value too large for "
-        r"dtype\('float64'\)."
-    )
-    err_msg = (
-        f"Estimator {name} should have raised error on fitting "
-        "array y with NaN value."
-    )
-    with raises(ValueError, match=match, err_msg=err_msg):
+    errmsg = "Input contains NaN, infinity or a value too large for " \
+             "dtype('float64')."
+    try:
         estimator.fit(X, y)
+    except ValueError as e:
+        if str(e) != errmsg:
+            raise ValueError("Estimator {0} raised error as expected, but "
+                             "does not match expected error message"
+                             .format(name))
+    else:
+        raise ValueError("Estimator {0} should have raised error on fitting "
+                         "array y with NaN value.".format(name))
 
 
 def _yield_regressor_checks(regressor):
@@ -939,14 +943,16 @@ def check_dtype_object(name, estimator_orig):
     if hasattr(estimator, "transform"):
         estimator.transform(X)
 
-    with raises(Exception, match="Unknown label type", may_pass=True):
+    try:
         estimator.fit(X, y.astype(object))
+    except Exception as e:
+        if "Unknown label type" not in str(e):
+            raise
 
     if 'string' not in tags['X_types']:
         X[0, 0] = {'foo': 'bar'}
         msg = "argument must be a string.* number"
-        with raises(TypeError, match=msg):
-            estimator.fit(X, y)
+        assert_raises_regex(TypeError, msg, estimator.fit, X, y)
     else:
         # Estimators supporting string will not call np.asarray to convert the
         # data to numeric and therefore, the error will not be raised.
@@ -961,8 +967,8 @@ def check_complex_data(name, estimator_orig):
     X = X.reshape(-1, 1)
     y = np.random.sample(10) + 1j * np.random.sample(10)
     estimator = clone(estimator_orig)
-    with raises(ValueError, match="Complex data not supported"):
-        estimator.fit(X, y)
+    assert_raises_regex(ValueError, "Complex data not supported",
+                        estimator.fit, X, y)
 
 
 @ignore_warnings
@@ -1199,8 +1205,11 @@ def check_fit2d_1sample(name, estimator_orig):
     msgs = ["1 sample", "n_samples = 1", "n_samples=1", "one sample",
             "1 class", "one class"]
 
-    with raises(ValueError, match=msgs, may_pass=True):
+    try:
         estimator.fit(X, y)
+    except ValueError as e:
+        if all(msg not in repr(e) for msg in msgs):
+            raise e
 
 
 @ignore_warnings
@@ -1230,8 +1239,11 @@ def check_fit2d_1feature(name, estimator_orig):
 
     msgs = [r"1 feature\(s\)", "n_features = 1", "n_features=1"]
 
-    with raises(ValueError, match=msgs, may_pass=True):
+    try:
         estimator.fit(X, y)
+    except ValueError as e:
+        if all(msg not in repr(e) for msg in msgs):
+            raise e
 
 
 @ignore_warnings
@@ -1504,18 +1516,17 @@ def check_estimators_empty_data_messages(name, estimator_orig):
     with raises(ValueError, err_msg=err_msg):
         e.fit(X_zero_samples, [])
 
-    X_zero_features = np.empty(0).reshape(12, 0)
+    X_zero_features = np.empty(0).reshape(3, 0)
     # the following y should be accepted by both classifiers and regressors
     # and ignored by unsupervised models
     y = _enforce_estimator_tags_y(
-        e, np.array([1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0])
+        e, np.array([1, 0, 1])
     )
     msg = (
-        r"0 feature\(s\) \(shape=\(\d*, 0\)\) while a minimum of \d* "
+        r"0 feature\(s\) \(shape=\(3, 0\)\) while a minimum of \d* "
         "is required."
     )
-    with raises(ValueError, match=msg):
-        e.fit(X_zero_features, y)
+    assert_raises_regex(ValueError, msg, e.fit, X_zero_features, y)
 
 
 @ignore_warnings(category=FutureWarning)
@@ -2893,10 +2904,9 @@ def check_classifiers_regression_target(name, estimator_orig):
 
     X = X + 1 + abs(X.min(axis=0))  # be sure that X is non-negative
     e = clone(estimator_orig)
-    msg = "Unknown label type: "
+    msg = 'Unknown label type: '
     if not _safe_tags(e, key="no_validation"):
-        with raises(ValueError, match=msg):
-            e.fit(X, y)
+        assert_raises_regex(ValueError, msg, e.fit, X, y)
 
 
 @ignore_warnings(category=FutureWarning)
@@ -2976,8 +2986,11 @@ def check_fit_non_negative(name, estimator_orig):
     X = np.array([[-1., 1], [-1., 1]])
     y = np.array([1, 2])
     estimator = clone(estimator_orig)
-    with raises(ValueError):
-        estimator.fit(X, y)
+    if True:
+        assert_raises_regex(ValueError, "Negative values in data passed to",
+                            estimator.fit, X, y)
+    else:  # Don't check error message if strict mode is off
+        assert_raises(ValueError, estimator.fit, X, y)
 
 
 def check_fit_idempotent(name, estimator_orig):
