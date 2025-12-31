@@ -816,15 +816,6 @@ def cross_val_predict(estimator, X, y=None, *, groups=None, cv=None,
     cross_validate : Calculate one or more scores and timings for each CV
         split.
 
-    Notes
-    -----
-    In the case that one or more classes are absent in a training portion, a
-    default score needs to be assigned to all instances for that class if
-    ``method`` produces columns per class, as in {'decision_function',
-    'predict_proba', 'predict_log_proba'}.  For ``predict_proba`` this value is
-    0.  In order to ensure finite output, we approximate negative infinity by
-    the minimum finite float value for the dtype in other cases.
-
     Examples
     --------
     >>> from sklearn import datasets, linear_model
@@ -947,21 +938,15 @@ def _fit_and_predict(estimator, X, y, train, test, verbose, fit_params,
     func = getattr(estimator, method)
     predictions = func(X_test)
 
-    encode = method in ['decision_function', 'predict_proba',
-                        'predict_log_proba'] and y is not None
-
-    if encode:
-        if isinstance(predictions, list):
-            predictions = [_enforce_prediction_order(
-                estimator.classes_[i_label], predictions[i_label],
-                n_classes=len(set(y[:, i_label])), method=method)
-                for i_label in range(len(predictions))]
+    if method in ['decision_function', 'predict_proba', 'predict_log_proba']:
+        n_classes = len(set(y))
+        predictions_ = np.zeros((_num_samples(X_test), n_classes))
+        if method == 'decision_function' and len(estimator.classes_) == 2:
+            predictions_[:, estimator.classes_[-1]] = predictions
         else:
-            # A 2D y array should be a binary label indicator matrix
-            n_classes = len(set(y)) if y.ndim == 1 else y.shape[1]
-            predictions = _enforce_prediction_order(
-                estimator.classes_, predictions, n_classes, method)
-    return predictions
+            predictions_[:, estimator.classes_] = predictions
+        predictions = predictions_
+    return predictions, test
 
 
 def _enforce_prediction_order(classes, predictions, n_classes, method):
