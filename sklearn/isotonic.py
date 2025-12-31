@@ -77,8 +77,7 @@ def check_increasing(x, y):
 
 
 @_deprecate_positional_args
-def isotonic_regression(y, *, sample_weight=None, y_min=None, y_max=None,
-                        increasing=True):
+def isotonic_regression(y, *, sample_weight=None, y_min=None, y_max=None):
     """Solve the isotonic regression model.
 
     Read more in the :ref:`User Guide <isotonic>`.
@@ -100,10 +99,6 @@ def isotonic_regression(y, *, sample_weight=None, y_min=None, y_max=None,
         Upper bound on the highest predicted value (the maximum may still be
         lower). If not set, defaults to +inf.
 
-    increasing : bool, default=True
-        Whether to compute ``y_`` is increasing (if set to True) or decreasing
-        (if set to False)
-
     Returns
     -------
     y_ : list of floats
@@ -114,7 +109,7 @@ def isotonic_regression(y, *, sample_weight=None, y_min=None, y_max=None,
     "Active set algorithms for isotonic regression; A unifying framework"
     by Michael J. Best and Nilotpal Chakravarti, section 3.
     """
-    order = np.s_[:] if increasing else np.s_[::-1]
+    order = np.s_[:]
     y = check_array(y, ensure_2d=False, dtype=[np.float64, np.float32])
     y = np.array(y[order], dtype=y.dtype)
     sample_weight = _check_sample_weight(sample_weight, y, dtype=y.dtype)
@@ -217,11 +212,10 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
     array([1.8628..., 3.7256...])
     """
     @_deprecate_positional_args
-    def __init__(self, *, y_min=None, y_max=None, increasing=True,
+    def __init__(self, *, y_min=None, y_max=None,
                  out_of_bounds='nan'):
         self.y_min = y_min
         self.y_max = y_max
-        self.increasing = increasing
         self.out_of_bounds = out_of_bounds
 
     def _check_input_data_shape(self, X):
@@ -253,10 +247,7 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
         X = X.reshape(-1)  # use 1d view
 
         # Determine increasing if auto-determination requested
-        if self.increasing == 'auto':
-            self.increasing_ = check_increasing(X, y)
-        else:
-            self.increasing_ = self.increasing
+        self.increasing_ = True
 
         # If sample_weights is passed, removed zero-weight values and clean
         # order
@@ -271,8 +262,7 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
 
         X = unique_X
         y = isotonic_regression(unique_y, sample_weight=unique_sample_weight,
-                                y_min=self.y_min, y_max=self.y_max,
-                                increasing=self.increasing_)
+                                y_min=self.y_min, y_max=self.y_max)
 
         # Handle the left and right bounds on X
         self.X_min_, self.X_max_ = np.min(X), np.max(X)
