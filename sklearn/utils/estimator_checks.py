@@ -49,7 +49,6 @@ from ..exceptions import SkipTestWarning
 from ..model_selection import train_test_split
 from ..model_selection import ShuffleSplit
 from ..model_selection._validation import _safe_split
-from ..metrics.pairwise import (rbf_kernel, linear_kernel, pairwise_distances)
 
 from .import shuffle
 from ._tags import (
@@ -669,34 +668,6 @@ class _NotAnArray:
             func.__name__))
 
 
-def _is_pairwise_metric(estimator):
-    """Returns True if estimator accepts pairwise metric.
-
-    Parameters
-    ----------
-    estimator : object
-        Estimator object to test.
-
-    Returns
-    -------
-    out : bool
-        True if _pairwise is set to True and False otherwise.
-    """
-    metric = getattr(estimator, "metric", None)
-
-    return bool(metric == 'precomputed')
-
-
-def _pairwise_estimator_convert_X(X, estimator, kernel=linear_kernel):
-
-    if _is_pairwise_metric(estimator):
-        return pairwise_distances(X, metric='euclidean')
-    if _is_pairwise(estimator):
-        return kernel(X, X)
-
-    return X
-
-
 def _generate_sparse_matrix(X_csr):
     """Generate sparse matrices with {32,64}bit indices of diverse format.
 
@@ -734,7 +705,6 @@ def check_estimator_sparse_data(name, estimator_orig):
     rng = np.random.RandomState(0)
     X = rng.rand(40, 10)
     X[X < .8] = 0
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
     X_csr = sparse.csr_matrix(X)
     y = (4 * rng.rand(40)).astype(int)
     # catch deprecation warnings
@@ -795,7 +765,7 @@ def check_sample_weights_pandas_series(name, estimator_orig):
             X = np.array([[1, 1], [1, 2], [1, 3], [1, 4],
                           [2, 1], [2, 2], [2, 3], [2, 4],
                           [3, 1], [3, 2], [3, 3], [3, 4]])
-            X = pd.DataFrame(_pairwise_estimator_convert_X(X, estimator_orig))
+            X = pd.DataFrame(X)
             y = pd.Series([1, 1, 1, 1, 2, 2, 2, 2, 1, 1, 2, 2])
             weights = pd.Series([1] * 12)
             if _safe_tags(estimator, key="multioutput_only"):
@@ -820,7 +790,7 @@ def check_sample_weights_not_an_array(name, estimator_orig):
         X = np.array([[1, 1], [1, 2], [1, 3], [1, 4],
                       [2, 1], [2, 2], [2, 3], [2, 4],
                       [3, 1], [3, 2], [3, 3], [3, 4]])
-        X = _NotAnArray(_pairwise_estimator_convert_X(X, estimator_orig))
+        X = _NotAnArray(X)
         y = _NotAnArray([1, 1, 1, 1, 2, 2, 2, 2, 1, 1, 2, 2])
         weights = _NotAnArray([1] * 12)
         if _safe_tags(estimator, key="multioutput_only"):
@@ -836,8 +806,7 @@ def check_sample_weights_list(name, estimator_orig):
         estimator = clone(estimator_orig)
         rnd = np.random.RandomState(0)
         n_samples = 30
-        X = _pairwise_estimator_convert_X(rnd.uniform(size=(n_samples, 3)),
-                                          estimator_orig)
+        X = rnd.uniform(size=(n_samples, 3))
         y = np.arange(n_samples) % 3
         y = _enforce_estimator_tags_y(estimator, y)
         sample_weight = [3] * n_samples
@@ -925,7 +894,7 @@ def check_sample_weights_invariance(name, estimator_orig, kind="ones"):
 def check_dtype_object(name, estimator_orig):
     # check that estimators treat dtype object as numeric if possible
     rng = np.random.RandomState(0)
-    X = _pairwise_estimator_convert_X(rng.rand(40, 10), estimator_orig)
+    X = rng.rand(40, 10)
     X = X.astype(object)
     tags = _safe_tags(estimator_orig)
     y = (X[:, 0] * 4).astype(int)
@@ -979,8 +948,6 @@ def check_dict_unchanged(name, estimator_orig):
     else:
         X = 2 * rnd.uniform(size=(20, 3))
 
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
-
     y = X[:, 0].astype(int)
     estimator = clone(estimator_orig)
     y = _enforce_estimator_tags_y(estimator, y)
@@ -1018,7 +985,6 @@ def check_dont_overwrite_parameters(name, estimator_orig):
     estimator = clone(estimator_orig)
     rnd = np.random.RandomState(0)
     X = 3 * rnd.uniform(size=(20, 3))
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
     y = X[:, 0].astype(int)
     y = _enforce_estimator_tags_y(estimator, y)
 
@@ -1066,7 +1032,6 @@ def check_fit2d_predict1d(name, estimator_orig):
     # check by fitting a 2d array and predicting with a 1d array
     rnd = np.random.RandomState(0)
     X = 3 * rnd.uniform(size=(20, 3))
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
     y = X[:, 0].astype(int)
     estimator = clone(estimator_orig)
     y = _enforce_estimator_tags_y(estimator, y)
@@ -1111,7 +1076,6 @@ def check_methods_subset_invariance(name, estimator_orig):
     # on mini batches or the whole set
     rnd = np.random.RandomState(0)
     X = 3 * rnd.uniform(size=(20, 3))
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
     y = X[:, 0].astype(int)
     estimator = clone(estimator_orig)
     y = _enforce_estimator_tags_y(estimator, y)
@@ -1143,7 +1107,6 @@ def check_methods_sample_order_invariance(name, estimator_orig):
     # on a subset with different sample order
     rnd = np.random.RandomState(0)
     X = 3 * rnd.uniform(size=(20, 3))
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
     y = X[:, 0].astype(np.int64)
     if _safe_tags(estimator_orig, key='binary_only'):
         y[y == 2] = 1
@@ -1179,7 +1142,6 @@ def check_fit2d_1sample(name, estimator_orig):
     # the number of samples or the number of classes.
     rnd = np.random.RandomState(0)
     X = 3 * rnd.uniform(size=(1, 10))
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
 
     y = X[:, 0].astype(int)
     estimator = clone(estimator_orig)
@@ -1209,7 +1171,6 @@ def check_fit2d_1feature(name, estimator_orig):
     # informative message
     rnd = np.random.RandomState(0)
     X = 3 * rnd.uniform(size=(10, 1))
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
     y = X[:, 0].astype(int)
     estimator = clone(estimator_orig)
     y = _enforce_estimator_tags_y(estimator, y)
@@ -1259,7 +1220,6 @@ def check_transformer_general(name, transformer, readonly_memmap=False):
                       random_state=0, n_features=2, cluster_std=0.1)
     X = StandardScaler().fit_transform(X)
     X -= X.min()
-    X = _pairwise_estimator_convert_X(X, transformer)
 
     if readonly_memmap:
         X, y = create_memmap_backed_data([X, y])
@@ -1275,7 +1235,6 @@ def check_transformer_data_not_an_array(name, transformer):
     # We need to make sure that we have non negative data, for things
     # like NMF
     X -= X.min() - .1
-    X = _pairwise_estimator_convert_X(X, transformer)
     this_X = _NotAnArray(X)
     this_y = _NotAnArray(np.asarray(y))
     _check_transformer(name, transformer, this_X, this_y)
@@ -1387,7 +1346,6 @@ def check_pipeline_consistency(name, estimator_orig):
     X, y = make_blobs(n_samples=30, centers=[[0, 0, 0], [1, 1, 1]],
                       random_state=0, n_features=2, cluster_std=0.1)
     X -= X.min()
-    X = _pairwise_estimator_convert_X(X, estimator_orig, kernel=rbf_kernel)
     estimator = clone(estimator_orig)
     y = _enforce_estimator_tags_y(estimator, y)
     set_random_state(estimator)
@@ -1413,7 +1371,6 @@ def check_fit_score_takes_y(name, estimator_orig):
     rnd = np.random.RandomState(0)
     n_samples = 30
     X = rnd.uniform(size=(n_samples, 3))
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
     y = np.arange(n_samples) % 3
     estimator = clone(estimator_orig)
     y = _enforce_estimator_tags_y(estimator, y)
@@ -1439,7 +1396,6 @@ def check_fit_score_takes_y(name, estimator_orig):
 def check_estimators_dtypes(name, estimator_orig):
     rnd = np.random.RandomState(0)
     X_train_32 = 3 * rnd.uniform(size=(20, 5)).astype(np.float32)
-    X_train_32 = _pairwise_estimator_convert_X(X_train_32, estimator_orig)
     X_train_64 = X_train_32.astype(np.float64)
     X_train_int_64 = X_train_32.astype(np.int64)
     X_train_int_32 = X_train_32.astype(np.int32)
@@ -1469,7 +1425,6 @@ def check_transformer_preserve_dtypes(name, transformer_orig):
     )
     X = StandardScaler().fit_transform(X)
     X -= X.min()
-    X = _pairwise_estimator_convert_X(X, transformer_orig)
 
     for dtype in _safe_tags(transformer_orig, key="preserves_dtype"):
         X_cast = X.astype(dtype)
@@ -1522,8 +1477,7 @@ def check_estimators_empty_data_messages(name, estimator_orig):
 def check_estimators_nan_inf(name, estimator_orig):
     # Checks that Estimator X's do not contain NaN or inf.
     rnd = np.random.RandomState(0)
-    X_train_finite = _pairwise_estimator_convert_X(rnd.uniform(size=(10, 3)),
-                                                   estimator_orig)
+    X_train_finite = rnd.uniform(size=(10, 3))
     X_train_nan = rnd.uniform(size=(10, 3))
     X_train_nan[0, 0] = np.nan
     X_train_inf = rnd.uniform(size=(10, 3))
@@ -1594,7 +1548,6 @@ def check_estimators_pickle(name, estimator_orig):
 
     # some estimators can't do features less than 0
     X -= X.min()
-    X = _pairwise_estimator_convert_X(X, estimator_orig, kernel=rbf_kernel)
 
     tags = _safe_tags(estimator_orig)
     # include NaN values when the estimator should deal with them
@@ -1727,7 +1680,6 @@ def check_regressor_multioutput(name, estimator):
 
     X, y = make_regression(random_state=42, n_targets=5,
                            n_samples=n_samples, n_features=n_features)
-    X = _pairwise_estimator_convert_X(X, estimator)
 
     estimator.fit(X, y)
     y_pred = estimator.predict(X)
@@ -1870,7 +1822,6 @@ def check_classifiers_train(
         n_classes = len(classes)
         n_samples, n_features = X.shape
         classifier = clone(classifier_orig)
-        X = _pairwise_estimator_convert_X(X, classifier)
         y = _enforce_estimator_tags_y(classifier, y)
 
         set_random_state(classifier)
@@ -1906,15 +1857,8 @@ def check_classifiers_train(
                "fit.")
 
         if not tags["no_validation"]:
-            if _is_pairwise(classifier):
-                with raises(
-                    ValueError,
-                    err_msg=msg_pairwise.format(name, "predict"),
-                ):
-                    classifier.predict(X.reshape(-1, 1))
-            else:
-                with raises(ValueError, err_msg=msg.format(name, "predict")):
-                    classifier.predict(X.T)
+            with raises(ValueError, err_msg=msg.format(name, "predict")):
+                classifier.predict(X.T)
         if hasattr(classifier, "decision_function"):
             try:
                 # decision_function agrees with predict
@@ -1932,20 +1876,11 @@ def check_classifiers_train(
 
                 # raises error on malformed input for decision_function
                 if not tags["no_validation"]:
-                    if _is_pairwise(classifier):
-                        with raises(
-                            ValueError,
-                            err_msg=msg_pairwise.format(
-                                name, "decision_function"
-                            ),
-                        ):
-                            classifier.decision_function(X.reshape(-1, 1))
-                    else:
-                        with raises(
-                            ValueError,
-                            err_msg=msg.format(name, "decision_function"),
-                        ):
-                            classifier.decision_function(X.T)
+                    with raises(
+                        ValueError,
+                        err_msg=msg.format(name, "decision_function"),
+                    ):
+                        classifier.decision_function(X.T)
             except NotImplementedError:
                 pass
 
@@ -1959,18 +1894,11 @@ def check_classifiers_train(
                                       np.ones(n_samples))
             if not tags["no_validation"]:
                 # raises error on malformed input for predict_proba
-                if _is_pairwise(classifier_orig):
-                    with raises(
-                        ValueError,
-                        err_msg=msg_pairwise.format(name, "predict_proba"),
-                    ):
-                        classifier.predict_proba(X.reshape(-1, 1))
-                else:
-                    with raises(
-                        ValueError,
-                        err_msg=msg.format(name, "predict_proba"),
-                    ):
-                        classifier.predict_proba(X.T)
+                with raises(
+                    ValueError,
+                    err_msg=msg.format(name, "predict_proba"),
+                ):
+                    classifier.predict_proba(X.T)
             if hasattr(classifier, "predict_log_proba"):
                 # predict_log_proba is a transformation of predict_proba
                 y_log_prob = classifier.predict_log_proba(X)
@@ -2121,7 +2049,6 @@ def check_estimators_fit_returns_self(
     X, y = make_blobs(random_state=0, n_samples=21)
     # some want non-negative input
     X -= X.min()
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
 
     estimator = clone(estimator_orig)
     y = _enforce_estimator_tags_y(estimator, y)
@@ -2155,9 +2082,7 @@ def check_supervised_y_2d(name, estimator_orig):
     tags = _safe_tags(estimator_orig)
     rnd = np.random.RandomState(0)
     n_samples = 30
-    X = _pairwise_estimator_convert_X(
-        rnd.uniform(size=(n_samples, 3)), estimator_orig
-    )
+    X = rnd.uniform(size=(n_samples, 3))
     y = np.arange(n_samples) % 3
     y = _enforce_estimator_tags_y(estimator_orig, y)
     estimator = clone(estimator_orig)
@@ -2249,9 +2174,6 @@ def check_classifiers_classes(name, classifier_orig):
     X_binary = X_multiclass[y_multiclass != 2]
     y_binary = y_multiclass[y_multiclass != 2]
 
-    X_multiclass = _pairwise_estimator_convert_X(X_multiclass, classifier_orig)
-    X_binary = _pairwise_estimator_convert_X(X_binary, classifier_orig)
-
     labels_multiclass = ["one", "two", "three"]
     labels_binary = ["one", "two"]
 
@@ -2276,7 +2198,7 @@ def check_classifiers_classes(name, classifier_orig):
 @ignore_warnings(category=FutureWarning)
 def check_regressors_int(name, regressor_orig):
     X, _ = _regression_dataset()
-    X = _pairwise_estimator_convert_X(X[:50], regressor_orig)
+    X = X[:50]
     rnd = np.random.RandomState(0)
     y = rnd.randint(3, size=X.shape[0])
     y = _enforce_estimator_tags_y(regressor_orig, y)
@@ -2307,7 +2229,6 @@ def check_regressors_train(
 ):
     X, y = _regression_dataset()
     X = X.astype(X_dtype)
-    X = _pairwise_estimator_convert_X(X, regressor_orig)
     y = scale(y)  # X is already scaled
     regressor = clone(regressor_orig)
     y = _enforce_estimator_tags_y(regressor, y)
@@ -2358,7 +2279,6 @@ def check_regressors_no_decision_function(name, regressor_orig):
     regressor = clone(regressor_orig)
 
     X = rng.normal(size=(10, 4))
-    X = _pairwise_estimator_convert_X(X, regressor_orig)
     y = _enforce_estimator_tags_y(regressor, X[:, 0])
 
     regressor.fit(X, y)
@@ -2380,11 +2300,6 @@ def check_class_weight_classifiers(name, classifier_orig):
         X, y = make_blobs(centers=n_centers, random_state=0, cluster_std=20)
         X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=.5,
                                                             random_state=0)
-
-        # can't use gram_if_pairwise() here, setting up gram matrix manually
-        if _is_pairwise(classifier_orig):
-            X_test = rbf_kernel(X_test, X_train)
-            X_train = rbf_kernel(X_train, X_train)
 
         n_centers = len(np.unique(y_train))
 
@@ -2478,7 +2393,6 @@ def check_estimators_overwrite_params(name, estimator_orig):
     X, y = make_blobs(random_state=0, n_samples=21)
     # some want non-negative input
     X -= X.min()
-    X = _pairwise_estimator_convert_X(X, estimator_orig, kernel=rbf_kernel)
     estimator = clone(estimator_orig)
     y = _enforce_estimator_tags_y(estimator, y)
 
@@ -2570,7 +2484,6 @@ def check_sparsify_coefficients(name, estimator_orig):
 def check_classifier_data_not_an_array(name, estimator_orig):
     X = np.array([[3, 0], [0, 1], [0, 2], [1, 1], [1, 2], [2, 1],
                   [0, 3], [1, 0], [2, 0], [4, 4], [2, 3], [3, 2]])
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
     y = np.array([1, 1, 1, 2, 2, 2, 1, 1, 1, 2, 2, 2])
     y = _enforce_estimator_tags_y(estimator_orig, y)
     for obj_type in ["NotAnArray", "PandasDataframe"]:
@@ -2581,7 +2494,6 @@ def check_classifier_data_not_an_array(name, estimator_orig):
 @ignore_warnings(category=FutureWarning)
 def check_regressor_data_not_an_array(name, estimator_orig):
     X, y = _regression_dataset()
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
     y = _enforce_estimator_tags_y(estimator_orig, y)
     for obj_type in ["NotAnArray", "PandasDataframe"]:
         check_estimators_data_not_an_array(name, estimator_orig, X, y,
@@ -2999,7 +2911,6 @@ def check_fit_idempotent(name, estimator_orig):
 
     n_samples = 100
     X = rng.normal(loc=100, size=(n_samples, 2))
-    X = _pairwise_estimator_convert_X(X, estimator)
     if is_regressor(estimator_orig):
         y = rng.normal(size=n_samples)
     else:
@@ -3048,7 +2959,6 @@ def check_n_features_in(name, estimator_orig):
 
     n_samples = 100
     X = rng.normal(loc=100, size=(n_samples, 2))
-    X = _pairwise_estimator_convert_X(X, estimator)
     if is_regressor(estimator_orig):
         y = rng.normal(size=n_samples)
     else:
@@ -3084,7 +2994,6 @@ def check_requires_y_none(name, estimator_orig):
 
     n_samples = 100
     X = rng.normal(loc=100, size=(n_samples, 2))
-    X = _pairwise_estimator_convert_X(X, estimator)
 
     warning_msg = ("As of scikit-learn 0.23, estimators should have a "
                    "'requires_y' tag set to the appropriate value. "
@@ -3121,7 +3030,6 @@ def check_n_features_in_after_fitting(name, estimator_orig):
 
     n_samples = 100
     X = rng.normal(loc=100, size=(n_samples, 2))
-    X = _pairwise_estimator_convert_X(X, estimator)
     if is_regressor(estimator):
         y = rng.normal(size=n_samples)
     else:

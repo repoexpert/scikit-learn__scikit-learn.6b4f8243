@@ -787,6 +787,7 @@ def is_classifier(estimator):
 def is_regressor(estimator):
     """Return True if the given estimator is (probably) a regressor.
 
+
     Parameters
     ----------
     estimator : estimator instance
