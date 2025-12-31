@@ -160,7 +160,7 @@ def check_supervised_y_no_nan(name, estimator_orig):
     rng = np.random.RandomState(888)
     X = rng.randn(10, 5)
     y = np.full(10, np.inf)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
 
     match = (
         "Input contains NaN, infinity or a value too large for "
@@ -740,7 +740,7 @@ def check_estimator_sparse_data(name, estimator_orig):
     # catch deprecation warnings
     with ignore_warnings(category=FutureWarning):
         estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
     tags = _safe_tags(estimator_orig)
     for matrix_format, X in _generate_sparse_matrix(X_csr):
         # catch deprecation warnings
@@ -839,7 +839,7 @@ def check_sample_weights_list(name, estimator_orig):
         X = _pairwise_estimator_convert_X(rnd.uniform(size=(n_samples, 3)),
                                           estimator_orig)
         y = np.arange(n_samples) % 3
-        y = _enforce_estimator_tags_y(estimator, y)
+        y = _multioutput_estimator_convert_y_2d(estimator, y)
         sample_weight = [3] * n_samples
         # Test that estimators don't raise any exception
         estimator.fit(X, y, sample_weight=sample_weight)
@@ -858,7 +858,7 @@ def check_sample_weights_shape(name, estimator_orig):
                       [4, 1], [4, 1], [4, 1], [4, 1]])
         y = np.array([1, 1, 1, 1, 2, 2, 2, 2,
                       1, 1, 1, 1, 2, 2, 2, 2])
-        y = _enforce_estimator_tags_y(estimator, y)
+        y = _multioutput_estimator_convert_y_2d(estimator, y)
 
         estimator.fit(X, y, sample_weight=np.ones(len(y)))
 
@@ -907,8 +907,8 @@ def check_sample_weights_invariance(name, estimator_orig, kind="ones"):
     else:  # pragma: no cover
         raise ValueError
 
-    y1 = _enforce_estimator_tags_y(estimator1, y1)
-    y2 = _enforce_estimator_tags_y(estimator2, y2)
+    y1 = _multioutput_estimator_convert_y_2d(estimator1, y1)
+    y2 = _multioutput_estimator_convert_y_2d(estimator2, y2)
 
     estimator1.fit(X1, y=y1, sample_weight=None)
     estimator2.fit(X2, y=y2, sample_weight=sw2)
@@ -930,7 +930,7 @@ def check_dtype_object(name, estimator_orig):
     tags = _safe_tags(estimator_orig)
     y = (X[:, 0] * 4).astype(int)
     estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
 
     estimator.fit(X, y)
     if hasattr(estimator, "predict"):
@@ -983,7 +983,7 @@ def check_dict_unchanged(name, estimator_orig):
 
     y = X[:, 0].astype(int)
     estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
     if hasattr(estimator, "n_components"):
         estimator.n_components = 1
 
@@ -1020,7 +1020,7 @@ def check_dont_overwrite_parameters(name, estimator_orig):
     X = 3 * rnd.uniform(size=(20, 3))
     X = _pairwise_estimator_convert_X(X, estimator_orig)
     y = X[:, 0].astype(int)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
 
     if hasattr(estimator, "n_components"):
         estimator.n_components = 1
@@ -1069,7 +1069,7 @@ def check_fit2d_predict1d(name, estimator_orig):
     X = _pairwise_estimator_convert_X(X, estimator_orig)
     y = X[:, 0].astype(int)
     estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
 
     if hasattr(estimator, "n_components"):
         estimator.n_components = 1
@@ -1114,7 +1114,7 @@ def check_methods_subset_invariance(name, estimator_orig):
     X = _pairwise_estimator_convert_X(X, estimator_orig)
     y = X[:, 0].astype(int)
     estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
 
     if hasattr(estimator, "n_components"):
         estimator.n_components = 1
@@ -1148,7 +1148,7 @@ def check_methods_sample_order_invariance(name, estimator_orig):
     if _safe_tags(estimator_orig, key='binary_only'):
         y[y == 2] = 1
     estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
 
     if hasattr(estimator, "n_components"):
         estimator.n_components = 1
@@ -1183,7 +1183,7 @@ def check_fit2d_1sample(name, estimator_orig):
 
     y = X[:, 0].astype(int)
     estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
 
     if hasattr(estimator, "n_components"):
         estimator.n_components = 1
@@ -1212,7 +1212,7 @@ def check_fit2d_1feature(name, estimator_orig):
     X = _pairwise_estimator_convert_X(X, estimator_orig)
     y = X[:, 0].astype(int)
     estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
 
     if hasattr(estimator, "n_components"):
         estimator.n_components = 1
@@ -1225,7 +1225,7 @@ def check_fit2d_1feature(name, estimator_orig):
     if name == 'RANSACRegressor':
         estimator.residual_threshold = 0.5
 
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
     set_random_state(estimator, 1)
 
     msgs = [r"1 feature\(s\)", "n_features = 1", "n_features=1"]
@@ -1241,7 +1241,7 @@ def check_fit1d(name, estimator_orig):
     X = 3 * rnd.uniform(size=(20))
     y = X.astype(int)
     estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
 
     if hasattr(estimator, "n_components"):
         estimator.n_components = 1
@@ -1389,7 +1389,7 @@ def check_pipeline_consistency(name, estimator_orig):
     X -= X.min()
     X = _pairwise_estimator_convert_X(X, estimator_orig, kernel=rbf_kernel)
     estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
     set_random_state(estimator)
     pipeline = make_pipeline(estimator)
     estimator.fit(X, y)
@@ -1416,7 +1416,7 @@ def check_fit_score_takes_y(name, estimator_orig):
     X = _pairwise_estimator_convert_X(X, estimator_orig)
     y = np.arange(n_samples) % 3
     estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
     set_random_state(estimator)
 
     funcs = ["fit", "score", "partial_fit", "fit_predict", "fit_transform"]
@@ -1444,7 +1444,7 @@ def check_estimators_dtypes(name, estimator_orig):
     X_train_int_64 = X_train_32.astype(np.int64)
     X_train_int_32 = X_train_32.astype(np.int32)
     y = X_train_int_64[:, 0]
-    y = _enforce_estimator_tags_y(estimator_orig, y)
+    y = _multioutput_estimator_convert_y_2d(estimator_orig, y)
 
     methods = ["predict", "transform", "decision_function", "predict_proba"]
 
@@ -1507,7 +1507,7 @@ def check_estimators_empty_data_messages(name, estimator_orig):
     X_zero_features = np.empty(0).reshape(12, 0)
     # the following y should be accepted by both classifiers and regressors
     # and ignored by unsupervised models
-    y = _enforce_estimator_tags_y(
+    y = _multioutput_estimator_convert_y_2d(
         e, np.array([1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0])
     )
     msg = (
@@ -1530,7 +1530,7 @@ def check_estimators_nan_inf(name, estimator_orig):
     X_train_inf[0, 0] = np.inf
     y = np.ones(10)
     y[:5] = 0
-    y = _enforce_estimator_tags_y(estimator_orig, y)
+    y = _multioutput_estimator_convert_y_2d(estimator_orig, y)
     error_string_fit = "Estimator doesn't check for NaN and inf in fit."
     error_string_predict = ("Estimator doesn't check for NaN and inf in"
                             " predict.")
@@ -1606,7 +1606,8 @@ def check_estimators_pickle(name, estimator_orig):
 
     estimator = clone(estimator_orig)
 
-    y = _enforce_estimator_tags_y(estimator, y)
+    # some estimators only take multioutputs
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
 
     set_random_state(estimator)
     estimator.fit(X, y)
@@ -1640,7 +1641,7 @@ def check_estimators_partial_fit_n_features(name, estimator_orig):
     estimator = clone(estimator_orig)
     X, y = make_blobs(n_samples=50, random_state=1)
     X -= X.min()
-    y = _enforce_estimator_tags_y(estimator_orig, y)
+    y = _multioutput_estimator_convert_y_2d(estimator_orig, y)
 
     try:
         if is_classifier(estimator):
@@ -1871,7 +1872,7 @@ def check_classifiers_train(
         n_samples, n_features = X.shape
         classifier = clone(classifier_orig)
         X = _pairwise_estimator_convert_X(X, classifier)
-        y = _enforce_estimator_tags_y(classifier, y)
+        y = _multioutput_estimator_convert_y_2d(classifier, y)
 
         set_random_state(classifier)
         # raises error on malformed input for fit
@@ -2124,7 +2125,7 @@ def check_estimators_fit_returns_self(
     X = _pairwise_estimator_convert_X(X, estimator_orig)
 
     estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
 
     if readonly_memmap:
         X, y = create_memmap_backed_data([X, y])
@@ -2159,7 +2160,6 @@ def check_supervised_y_2d(name, estimator_orig):
         rnd.uniform(size=(n_samples, 3)), estimator_orig
     )
     y = np.arange(n_samples) % 3
-    y = _enforce_estimator_tags_y(estimator_orig, y)
     estimator = clone(estimator_orig)
     set_random_state(estimator)
     # fit
@@ -2279,7 +2279,7 @@ def check_regressors_int(name, regressor_orig):
     X = _pairwise_estimator_convert_X(X[:50], regressor_orig)
     rnd = np.random.RandomState(0)
     y = rnd.randint(3, size=X.shape[0])
-    y = _enforce_estimator_tags_y(regressor_orig, y)
+    y = _multioutput_estimator_convert_y_2d(regressor_orig, y)
     rnd = np.random.RandomState(0)
     # separate estimators to control random seeds
     regressor_1 = clone(regressor_orig)
@@ -2310,7 +2310,7 @@ def check_regressors_train(
     X = _pairwise_estimator_convert_X(X, regressor_orig)
     y = scale(y)  # X is already scaled
     regressor = clone(regressor_orig)
-    y = _enforce_estimator_tags_y(regressor, y)
+    y = _multioutput_estimator_convert_y_2d(regressor, y)
     if name in CROSS_DECOMPOSITION:
         rnd = np.random.RandomState(0)
         y_ = np.vstack([y, 2 * y + rnd.randint(2, size=len(y))])
@@ -2359,7 +2359,7 @@ def check_regressors_no_decision_function(name, regressor_orig):
 
     X = rng.normal(size=(10, 4))
     X = _pairwise_estimator_convert_X(X, regressor_orig)
-    y = _enforce_estimator_tags_y(regressor, X[:, 0])
+    y = _multioutput_estimator_convert_y_2d(regressor, X[:, 0])
 
     regressor.fit(X, y)
     funcs = ["decision_function", "predict_proba", "predict_log_proba"]
@@ -2480,7 +2480,7 @@ def check_estimators_overwrite_params(name, estimator_orig):
     X -= X.min()
     X = _pairwise_estimator_convert_X(X, estimator_orig, kernel=rbf_kernel)
     estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
 
     set_random_state(estimator)
 
@@ -2547,7 +2547,7 @@ def check_sparsify_coefficients(name, estimator_orig):
     X = np.array([[-2, -1], [-1, -1], [-1, -2], [1, 1], [1, 2], [2, 1],
                   [-1, -2], [2, 2], [-2, -2]])
     y = np.array([1, 1, 1, 2, 2, 2, 3, 3, 3])
-    y = _enforce_estimator_tags_y(estimator_orig, y)
+    y = _multioutput_estimator_convert_y_2d(estimator_orig, y)
     est = clone(estimator_orig)
 
     est.fit(X, y)
@@ -2572,7 +2572,7 @@ def check_classifier_data_not_an_array(name, estimator_orig):
                   [0, 3], [1, 0], [2, 0], [4, 4], [2, 3], [3, 2]])
     X = _pairwise_estimator_convert_X(X, estimator_orig)
     y = np.array([1, 1, 1, 2, 2, 2, 1, 1, 1, 2, 2, 2])
-    y = _enforce_estimator_tags_y(estimator_orig, y)
+    y = _multioutput_estimator_convert_y_2d(estimator_orig, y)
     for obj_type in ["NotAnArray", "PandasDataframe"]:
         check_estimators_data_not_an_array(name, estimator_orig, X, y,
                                            obj_type)
@@ -2582,7 +2582,7 @@ def check_classifier_data_not_an_array(name, estimator_orig):
 def check_regressor_data_not_an_array(name, estimator_orig):
     X, y = _regression_dataset()
     X = _pairwise_estimator_convert_X(X, estimator_orig)
-    y = _enforce_estimator_tags_y(estimator_orig, y)
+    y = _multioutput_estimator_convert_y_2d(estimator_orig, y)
     for obj_type in ["NotAnArray", "PandasDataframe"]:
         check_estimators_data_not_an_array(name, estimator_orig, X, y,
                                            obj_type)
@@ -2724,13 +2724,7 @@ def check_parameters_default_constructible(name, Estimator):
                     assert param_value == init_param.default, failure_text
 
 
-def _enforce_estimator_tags_y(estimator, y):
-    # Estimators with a `requires_positive_y` tag only accept strictly positive
-    # data
-    if _safe_tags(estimator, key="requires_positive_y"):
-        # Create strictly positive y. The minimal increment above 0 is 1, as
-        # y could be of integer dtype.
-        y += 1 + abs(y.min())
+def _multioutput_estimator_convert_y_2d(estimator, y):
     # Estimators with a `binary_only` tag only accept up to two unique y values
     if _safe_tags(estimator, key="binary_only") and y.size > 0:
         y = np.where(y == y.flat[0], y, y.flat[0] + 1)
@@ -2784,7 +2778,7 @@ def check_non_transformer_estimators_n_iter(name, estimator_orig):
     if hasattr(estimator, 'max_iter'):
         iris = load_iris()
         X, y_ = iris.data, iris.target
-        y_ = _enforce_estimator_tags_y(estimator, y_)
+        y_ = _multioutput_estimator_convert_y_2d(estimator, y_)
 
         set_random_state(estimator, 0)
 
@@ -3004,7 +2998,7 @@ def check_fit_idempotent(name, estimator_orig):
         y = rng.normal(size=n_samples)
     else:
         y = rng.randint(low=0, high=2, size=n_samples)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
 
     train, test = next(ShuffleSplit(test_size=.2, random_state=rng).split(X))
     X_train, y_train = _safe_split(estimator, X, y, train)
@@ -3053,7 +3047,7 @@ def check_n_features_in(name, estimator_orig):
         y = rng.normal(size=n_samples)
     else:
         y = rng.randint(low=0, high=2, size=n_samples)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
 
     assert not hasattr(estimator, 'n_features_in_')
     estimator.fit(X, y)
@@ -3126,7 +3120,7 @@ def check_n_features_in_after_fitting(name, estimator_orig):
         y = rng.normal(size=n_samples)
     else:
         y = rng.randint(low=0, high=2, size=n_samples)
-    y = _enforce_estimator_tags_y(estimator, y)
+    y = _multioutput_estimator_convert_y_2d(estimator, y)
 
     estimator.fit(X, y)
     assert estimator.n_features_in_ == X.shape[1]
