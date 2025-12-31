@@ -622,17 +622,13 @@ class OneVsOneClassifier(MetaEstimatorMixin, ClassifierMixin, BaseEstimator):
         X : (sparse) array-like of shape (n_samples, n_features)
             Data.
 
-        y : array-like of shape (n_samples,)
+        y : numpy array of shape [n_samples]
             Multi-class targets.
 
         Returns
         -------
         self
         """
-        X, y = self._validate_data(X, y, accept_sparse=['csr', 'csc'],
-                                   force_all_finite=False)
-        check_classification_targets(y)
-
         self.classes_ = np.unique(y)
         if len(self.classes_) == 1:
             raise ValueError("OneVsOneClassifier can not be fit when only one"
