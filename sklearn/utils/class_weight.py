@@ -4,11 +4,8 @@
 
 import numpy as np
 
-from .validation import _deprecate_positional_args
 
-
-@_deprecate_positional_args
-def compute_class_weight(class_weight, *, classes, y):
+def compute_class_weight(class_weight, classes, y):
     """Estimate class weights for unbalanced datasets.
 
     Parameters
@@ -72,8 +69,7 @@ def compute_class_weight(class_weight, *, classes, y):
     return weight
 
 
-@_deprecate_positional_args
-def compute_sample_weight(class_weight, y, *, indices=None):
+def compute_sample_weight(class_weight, y, indices=None):
     """Estimate sample weights by class for unbalanced datasets.
 
     Parameters
