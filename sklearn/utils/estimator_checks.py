@@ -3,7 +3,8 @@ import warnings
 import pickle
 import re
 from copy import deepcopy
-from functools import partial, wraps
+from functools import partial
+from itertools import chain
 from inspect import signature
 
 import numpy as np
@@ -546,8 +547,8 @@ def check_estimator(Estimator, generate_only=False):
         try:
             check(estimator)
         except SkipTest as exception:
-            # SkipTest is thrown when pandas can't be imported, or by checks
-            # that are in the xfail_checks tag
+            # the only SkipTest thrown currently results from not
+            # being able to import pandas.
             warnings.warn(str(exception), SkipTestWarning)
 
 
