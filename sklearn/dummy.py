@@ -357,36 +357,6 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
             }
         }
 
-    def score(self, X, y, sample_weight=None):
-        """Returns the mean accuracy on the given test data and labels.
-
-        In multi-label classification, this is the subset accuracy
-        which is a harsh metric since you require for each sample that
-        each label set be correctly predicted.
-
-        Parameters
-        ----------
-        X : None or array-like of shape (n_samples, n_features)
-            Test samples. Passing None as test samples gives the same result
-            as passing real test samples, since DummyClassifier
-            operates independently of the sampled observations.
-
-        y : array-like of shape (n_samples,) or (n_samples, n_outputs)
-            True labels for X.
-
-        sample_weight : array-like of shape (n_samples,), default=None
-            Sample weights.
-
-        Returns
-        -------
-        score : float
-            Mean accuracy of self.predict(X) wrt. y.
-
-        """
-        if X is None:
-            X = np.zeros(shape=(len(y), 1))
-        return super().score(X, y, sample_weight)
-
 
 class DummyRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
     """
@@ -568,36 +538,3 @@ class DummyRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
 
     def _more_tags(self):
         return {'poor_score': True, 'no_validation': True}
-
-    def score(self, X, y, sample_weight=None):
-        """Returns the coefficient of determination R^2 of the prediction.
-
-        The coefficient R^2 is defined as (1 - u/v), where u is the residual
-        sum of squares ((y_true - y_pred) ** 2).sum() and v is the total
-        sum of squares ((y_true - y_true.mean()) ** 2).sum().
-        The best possible score is 1.0 and it can be negative (because the
-        model can be arbitrarily worse). A constant model that always
-        predicts the expected value of y, disregarding the input features,
-        would get a R^2 score of 0.0.
-
-        Parameters
-        ----------
-        X : None or array-like of shape (n_samples, n_features)
-            Test samples. Passing None as test samples gives the same result
-            as passing real test samples, since DummyRegressor
-            operates independently of the sampled observations.
-
-        y : array-like of shape (n_samples,) or (n_samples, n_outputs)
-            True values for X.
-
-        sample_weight : array-like of shape (n_samples,), default=None
-            Sample weights.
-
-        Returns
-        -------
-        score : float
-            R^2 of self.predict(X) wrt. y.
-        """
-        if X is None:
-            X = np.zeros(shape=(len(y), 1))
-        return super().score(X, y, sample_weight)
