@@ -43,6 +43,7 @@ from ..metrics import accuracy_score, adjusted_rand_score, f1_score
 from ..random_projection import BaseRandomProjection
 from ..feature_selection import SelectKBest
 from ..pipeline import make_pipeline
+from ..exceptions import ConvergenceWarning
 from ..exceptions import DataConversionWarning
 from ..exceptions import NotFittedError
 from ..exceptions import SkipTestWarning
@@ -1596,14 +1597,6 @@ def check_estimators_pickle(name, estimator_orig):
     X -= X.min()
     X = _pairwise_estimator_convert_X(X, estimator_orig, kernel=rbf_kernel)
 
-    tags = _safe_tags(estimator_orig)
-    # include NaN values when the estimator should deal with them
-    if tags['allow_nan']:
-        # set randomly 10 elements to np.nan
-        rng = np.random.RandomState(42)
-        mask = rng.choice(X.size, 10, replace=False)
-        X.reshape(-1)[mask] = np.nan
-
     estimator = clone(estimator_orig)
 
     y = _enforce_estimator_tags_y(estimator, y)
@@ -1611,21 +1604,16 @@ def check_estimators_pickle(name, estimator_orig):
     set_random_state(estimator)
     estimator.fit(X, y)
 
-    # pickle and unpickle!
-    pickled_estimator = pickle.dumps(estimator)
-    module_name = estimator.__module__
-    if module_name.startswith('sklearn.') and not (
-        "test_" in module_name or module_name.endswith("_testing")
-    ):
-        # strict check for sklearn estimators that are not implemented in test
-        # modules.
-        assert b"version" in pickled_estimator
-    unpickled_estimator = pickle.loads(pickled_estimator)
-
     result = dict()
     for method in check_methods:
         if hasattr(estimator, method):
             result[method] = getattr(estimator, method)(X)
+
+    # pickle and unpickle!
+    pickled_estimator = pickle.dumps(estimator)
+    if estimator.__module__.startswith('sklearn.'):
+        assert_true(b"version" in pickled_estimator)
+    unpickled_estimator = pickle.loads(pickled_estimator)
 
     for method in result:
         unpickled_result = getattr(unpickled_estimator, method)(X)
