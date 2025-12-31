@@ -16,7 +16,6 @@ from math import log
 import numpy as np
 from joblib import Parallel
 
-from scipy.special import expit
 from scipy.special import xlogy
 from scipy.optimize import fmin_bfgs
 
@@ -708,7 +707,8 @@ def _sigmoid_calibration(predictions, y, sample_weight=None):
 
     def objective(AB):
         # From Platt (beginning of Section 2.2)
-        P = expit(-(AB[0] * F + AB[1]))
+        E = np.exp(AB[0] * F + AB[1])
+        P = 1. / (1. + E)
         loss = -(xlogy(T, P) + xlogy(T1, 1. - P))
         if sample_weight is not None:
             return (sample_weight * loss).sum()
@@ -781,7 +781,7 @@ class _SigmoidCalibration(RegressorMixin, BaseEstimator):
             The predicted data.
         """
         T = column_or_1d(T)
-        return expit(-(self.a_ * T + self.b_))
+        return 1. / (1. + np.exp(self.a_ * T + self.b_))
 
 
 @_deprecate_positional_args
