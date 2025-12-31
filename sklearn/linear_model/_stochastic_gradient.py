@@ -35,7 +35,6 @@ from ._sgd_fast import Huber
 from ._sgd_fast import EpsilonInsensitive
 from ._sgd_fast import SquaredEpsilonInsensitive
 from ..utils.fixes import _joblib_parallel_args
-from ..utils import deprecated
 
 LEARNING_RATE_TYPES = {"constant": 1, "optimal": 2, "invscaling": 3,
                        "adaptive": 4, "pa1": 5, "pa2": 6}
@@ -233,12 +232,12 @@ class BaseSGD(SparseCoefMixin, BaseEstimator, metaclass=ABCMeta):
 
         # initialize average parameters
         if self.average > 0:
-            self._standard_coef = self.coef_
-            self._standard_intercept = self.intercept_
-            self._average_coef = np.zeros(self.coef_.shape,
+            self.standard_coef_ = self.coef_
+            self.standard_intercept_ = self.intercept_
+            self.average_coef_ = np.zeros(self.coef_.shape,
                                           dtype=np.float64,
                                           order="C")
-            self._average_intercept = np.zeros(self._standard_intercept.shape,
+            self.average_intercept_ = np.zeros(self.standard_intercept_.shape,
                                                dtype=np.float64,
                                                order="C")
 
@@ -289,39 +288,6 @@ class BaseSGD(SparseCoefMixin, BaseEstimator, metaclass=ABCMeta):
             self, X[validation_mask], y[validation_mask],
             sample_weight[validation_mask], classes=classes)
 
-    # mypy error: Decorated property not supported
-    @deprecated("Attribute standard_coef_ was deprecated "  # type: ignore
-                "in version 0.23 and will be removed in 1.0 "
-                "(renaming of 0.25).")
-    @property
-    def standard_coef_(self):
-        return self._standard_coef
-
-    # mypy error: Decorated property not supported
-    @deprecated(  # type: ignore
-        "Attribute standard_intercept_ was deprecated "
-        "in version 0.23 and will be removed in 1.0 (renaming of 0.25)."
-    )
-    @property
-    def standard_intercept_(self):
-        return self._standard_intercept
-
-    # mypy error: Decorated property not supported
-    @deprecated("Attribute average_coef_ was deprecated "  # type: ignore
-                "in version 0.23 and will be removed in 1.0 "
-                "(renaming of 0.25).")
-    @property
-    def average_coef_(self):
-        return self._average_coef
-
-    # mypy error: Decorated property not supported
-    @deprecated("Attribute average_intercept_ was deprecated "  # type: ignore
-                "in version 0.23 and will be removed in 1.0 "
-                "(renaming of 0.25).")
-    @property
-    def average_intercept_(self):
-        return self._average_intercept
-
 
 def _prepare_fit_binary(est, y, i):
     """Initialization for fit_binary.
@@ -338,19 +304,19 @@ def _prepare_fit_binary(est, y, i):
             coef = est.coef_.ravel()
             intercept = est.intercept_[0]
         else:
-            coef = est._standard_coef.ravel()
-            intercept = est._standard_intercept[0]
-            average_coef = est._average_coef.ravel()
-            average_intercept = est._average_intercept[0]
+            coef = est.standard_coef_.ravel()
+            intercept = est.standard_intercept_[0]
+            average_coef = est.average_coef_.ravel()
+            average_intercept = est.average_intercept_[0]
     else:
         if not est.average:
             coef = est.coef_[i]
             intercept = est.intercept_[i]
         else:
-            coef = est._standard_coef[i]
-            intercept = est._standard_intercept[i]
-            average_coef = est._average_coef[i]
-            average_intercept = est._average_intercept[i]
+            coef = est.standard_coef_[i]
+            intercept = est.standard_intercept_[i]
+            average_coef = est.average_coef_[i]
+            average_intercept = est.average_intercept_[i]
 
     return y_i, coef, intercept, average_coef, average_intercept
 
@@ -443,9 +409,9 @@ def fit_binary(est, i, X, y, alpha, C, learning_rate, max_iter,
 
     if est.average:
         if len(est.classes_) == 2:
-            est._average_intercept[0] = average_intercept
+            est.average_intercept_[0] = average_intercept
         else:
-            est._average_intercept[i] = average_intercept
+            est.average_intercept_[i] = average_intercept
 
     return coef, intercept, n_iter_
 
@@ -558,10 +524,10 @@ class BaseSGDClassifier(LinearClassifierMixin, BaseSGD, metaclass=ABCMeta):
             self.intercept_ = None
 
         if self.average > 0:
-            self._standard_coef = self.coef_
-            self._standard_intercept = self.intercept_
-            self._average_coef = None
-            self._average_intercept = None
+            self.standard_coef_ = self.coef_
+            self.standard_intercept_ = self.intercept_
+            self.average_coef_ = None
+            self.average_intercept_ = None
 
         # Clear iteration count for multiple call to fit.
         self.t_ = 1.0
@@ -593,12 +559,12 @@ class BaseSGDClassifier(LinearClassifierMixin, BaseSGD, metaclass=ABCMeta):
         # need to be 2d
         if self.average > 0:
             if self.average <= self.t_ - 1:
-                self.coef_ = self._average_coef.reshape(1, -1)
-                self.intercept_ = self._average_intercept
+                self.coef_ = self.average_coef_.reshape(1, -1)
+                self.intercept_ = self.average_intercept_
             else:
-                self.coef_ = self._standard_coef.reshape(1, -1)
-                self._standard_intercept = np.atleast_1d(intercept)
-                self.intercept_ = self._standard_intercept
+                self.coef_ = self.standard_coef_.reshape(1, -1)
+                self.standard_intercept_ = np.atleast_1d(intercept)
+                self.intercept_ = self.standard_intercept_
         else:
             self.coef_ = coef.reshape(1, -1)
             # intercept is a float, need to convert it to an array of length 1
@@ -641,12 +607,12 @@ class BaseSGDClassifier(LinearClassifierMixin, BaseSGD, metaclass=ABCMeta):
 
         if self.average > 0:
             if self.average <= self.t_ - 1.0:
-                self.coef_ = self._average_coef
-                self.intercept_ = self._average_intercept
+                self.coef_ = self.average_coef_
+                self.intercept_ = self.average_intercept_
             else:
-                self.coef_ = self._standard_coef
-                self._standard_intercept = np.atleast_1d(self.intercept_)
-                self.intercept_ = self._standard_intercept
+                self.coef_ = self.standard_coef_
+                self.standard_intercept_ = np.atleast_1d(self.intercept_)
+                self.intercept_ = self.standard_intercept_
 
     def partial_fit(self, X, y, classes=None, sample_weight=None):
         """Perform one epoch of stochastic gradient descent on given samples.
@@ -1532,16 +1498,8 @@ class SGDRegressor(BaseSGDRegressor):
         Averaged weights assigned to the features. Only available
         if ``average=True``.
 
-        .. deprecated:: 0.23
-            Attribute ``average_coef_`` was deprecated
-            in version 0.23 and will be removed in 1.0 (renaming of 0.25).
-
     average_intercept_ : ndarray of shape (1,)
         The averaged intercept term. Only available if ``average=True``.
-
-        .. deprecated:: 0.23
-            Attribute ``average_intercept_`` was deprecated
-            in version 0.23 and will be removed in 1.0 (renaming of 0.25).
 
     n_iter_ : int
         The actual number of iterations before reaching the stopping criterion.
