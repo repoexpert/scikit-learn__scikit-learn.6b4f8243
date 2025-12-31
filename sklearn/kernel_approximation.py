@@ -23,7 +23,7 @@ from .base import TransformerMixin
 from .utils import check_random_state, as_float_array
 from .utils.extmath import safe_sparse_dot
 from .utils.validation import check_is_fitted
-from .metrics.pairwise import pairwise_kernels, KERNEL_PARAMS
+from .metrics.pairwise import pairwise_kernels
 from .utils.validation import check_non_negative, _deprecate_positional_args
 
 
@@ -648,11 +648,11 @@ class Nystroem(TransformerMixin, BaseEstimator):
         the kernel; see the documentation for sklearn.metrics.pairwise.
         Ignored by other kernels.
 
-    coef0 : float, default=None
+    coef0 : float, default=1
         Zero coefficient for polynomial and sigmoid kernels.
         Ignored by other kernels.
 
-    degree : float, default=None
+    degree : float, default=3
         Degree of the polynomial kernel. Ignored by other kernels.
 
     kernel_params : dict, default=None
@@ -729,7 +729,7 @@ class Nystroem(TransformerMixin, BaseEstimator):
     sklearn.metrics.pairwise.kernel_metrics : List of built-in kernels.
     """
     @_deprecate_positional_args
-    def __init__(self, kernel="rbf", *, gamma=None, coef0=None, degree=None,
+    def __init__(self, kernel="rbf", *, gamma=None, coef0=1, degree=3,
                  kernel_params=None, n_components=100, random_state=None,
                  n_jobs=None):
 
@@ -816,17 +816,10 @@ class Nystroem(TransformerMixin, BaseEstimator):
         params = self.kernel_params
         if params is None:
             params = {}
-        if not callable(self.kernel) and self.kernel != 'precomputed':
-            for param in (KERNEL_PARAMS[self.kernel]):
-                if getattr(self, param) is not None:
-                    params[param] = getattr(self, param)
-        else:
-            if (self.gamma is not None or
-                    self.coef0 is not None or
-                    self.degree is not None):
-                raise ValueError("Don't pass gamma, coef0 or degree to "
-                                 "Nystroem if using a callable "
-                                 "or precomputed kernel")
+        if not callable(self.kernel):
+            params['gamma'] = self.gamma
+            params['degree'] = self.degree
+            params['coef0'] = self.coef0
 
         return params
 
