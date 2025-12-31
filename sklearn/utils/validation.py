@@ -643,12 +643,11 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True,
         # make sure we actually converted to numeric:
         if dtype_numeric and array.dtype.kind in "OUSV":
             warnings.warn(
-                "Arrays of bytes/strings is being converted to decimal "
-                "numbers if dtype='numeric'. This behavior is deprecated in "
-                "0.24 and will be removed in 1.1 (renaming of 0.26). Please "
-                "convert your data to numeric values explicitly instead.",
-                FutureWarning, stacklevel=2
-            )
+                "Beginning in version 0.22, arrays of strings will be "
+                "interpreted as decimal numbers if parameter 'dtype' is "
+                "'numeric'. It is recommended that you convert the array to "
+                "type np.float64 before passing it to check_array.",
+                FutureWarning)
             try:
                 array = array.astype(np.float64)
             except ValueError as e:
