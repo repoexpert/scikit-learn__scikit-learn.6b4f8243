@@ -402,8 +402,8 @@ class GaussianNB(_BaseNB):
                                              dtype=np.float64)
         else:
             if X.shape[1] != self.theta_.shape[1]:
-                msg = "Number of features %d does not match previous data %d."
-                raise ValueError(msg % (X.shape[1], self.theta_.shape[1]))
+                raise ValueError("Number of features %d does not match previous data %d." %
+                                 (X.shape[1], self.theta_.shape[1]))
             # Put epsilon back in each time
             self.sigma_[:, :] -= self.epsilon_
 
@@ -556,8 +556,8 @@ class _BaseDiscreteNB(_BaseNB):
             self._init_counters(n_effective_classes, n_features)
             self.n_features_ = n_features
         elif n_features != self.n_features_:
-            msg = "Number of features %d does not match previous data %d."
-            raise ValueError(msg % (n_features, self.n_features_))
+            raise ValueError("Number of features %d does not match previous data %d."
+                             % (n_features, self.coef_.shape[-1]))
 
         Y = label_binarize(y, classes=self.classes_)
         if Y.shape[1] == 1:
@@ -754,7 +754,8 @@ class MultinomialNB(_BaseDiscreteNB):
     ----------
     C.D. Manning, P. Raghavan and H. Schuetze (2008). Introduction to
     Information Retrieval. Cambridge University Press, pp. 234-265.
-    https://nlp.stanford.edu/IR-book/html/htmledition/naive-bayes-text-classification-1.html
+    http://nlp.stanford.edu/IR-book/html/htmledition/
+        naive-bayes-text-classification-1.html
     """
 
     @_deprecate_positional_args
@@ -851,7 +852,7 @@ class ComplementNB(_BaseDiscreteNB):
         as a linear model.
 
         .. deprecated:: 0.24
-            ``coef_`` is deprecated in 0.24 and will be removed in 1.1
+            ``intercept_`` is deprecated in 0.24 and will be removed in 1.1
             (renaming of 0.26).
 
     n_features_ : int
