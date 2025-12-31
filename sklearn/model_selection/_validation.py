@@ -609,8 +609,7 @@ def _fit_and_score(estimator, X, y, scorer, train, test, verbose,
                     train_scores = error_score
             warnings.warn("Estimator fit failed. The score on this train-test"
                           " partition for these parameters will be set to %f. "
-                          "Details: \n%s" %
-                          (error_score, format_exc()),
+                          "Details: \n%r" % (error_score, e),
                           FitFailedWarning)
         result["fit_failed"] = True
     else:
