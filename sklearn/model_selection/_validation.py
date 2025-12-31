@@ -31,7 +31,6 @@ from ..metrics import check_scoring
 from ..metrics._scorer import _check_multimetric_scoring, _MultimetricScorer
 from ..exceptions import FitFailedWarning, NotFittedError
 from ._split import check_cv
-from ..preprocessing import LabelEncoder
 
 
 __all__ = ['cross_validate', 'cross_val_score', 'cross_val_predict',
@@ -840,24 +839,9 @@ def cross_val_predict(estimator, X, y=None, *, groups=None, cv=None,
     cv = check_cv(cv, y, classifier=is_classifier(estimator))
     splits = list(cv.split(X, y, groups))
 
-    test_indices = np.concatenate([test for _, test in splits])
-    if not _check_is_permutation(test_indices, _num_samples(X)):
-        raise ValueError('cross_val_predict only works for partitions')
-
-    # If classification methods produce multiple columns of output,
-    # we need to manually encode classes to ensure consistent column ordering.
-    encode = method in ['decision_function', 'predict_proba',
-                        'predict_log_proba'] and y is not None
-    if encode:
-        y = np.asarray(y)
-        if y.ndim == 1:
-            le = LabelEncoder()
-            y = le.fit_transform(y)
-        elif y.ndim == 2:
-            y_enc = np.zeros_like(y, dtype=int)
-            for i_label in range(y.shape[1]):
-                y_enc[:, i_label] = LabelEncoder().fit_transform(y[:, i_label])
-            y = y_enc
+    if not hasattr(estimator, method):
+        raise AttributeError('{} not implemented in estimator'
+                             .format(method))
 
     # We clone the estimator to make sure that all the folds are
     # independent, and that it is pickle-able.
@@ -946,22 +930,7 @@ def _fit_and_predict(estimator, X, y, train, test, verbose, fit_params,
         estimator.fit(X_train, y_train, **fit_params)
     func = getattr(estimator, method)
     predictions = func(X_test)
-
-    encode = method in ['decision_function', 'predict_proba',
-                        'predict_log_proba'] and y is not None
-
-    if encode:
-        if isinstance(predictions, list):
-            predictions = [_enforce_prediction_order(
-                estimator.classes_[i_label], predictions[i_label],
-                n_classes=len(set(y[:, i_label])), method=method)
-                for i_label in range(len(predictions))]
-        else:
-            # A 2D y array should be a binary label indicator matrix
-            n_classes = len(set(y)) if y.ndim == 1 else y.shape[1]
-            predictions = _enforce_prediction_order(
-                estimator.classes_, predictions, n_classes, method)
-    return predictions
+    return predictions, test
 
 
 def _enforce_prediction_order(classes, predictions, n_classes, method):
