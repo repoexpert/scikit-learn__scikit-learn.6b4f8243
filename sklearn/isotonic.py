@@ -164,6 +164,12 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
 
     Attributes
     ----------
+    X_ : ndarray of shape (n_samples,)
+        A copy of the input X.
+
+    y_ : ndarray of shape (n_samples,)
+        Isotonic fit of y.
+
     X_min_ : float
         Minimum value of input array `X_` for left bound.
 
@@ -244,13 +250,13 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
             # single y, constant prediction
             self.f_ = lambda x: y.repeat(x.shape)
         else:
-            self.f_ = interpolate.interp1d(X, y, kind='linear',
+            self.f_ = interpolate.interp1d(X, y, kind='slinear',
                                            bounds_error=bounds_error)
 
-    def _build_y(self, X, y, sample_weight, trim_duplicates=True):
+    def _build_y(self, X, y, sample_weight):
         """Build the y_ IsotonicRegression."""
-        self._check_input_data_shape(X)
-        X = X.reshape(-1)  # use 1d view
+        check_consistent_length(X, y, sample_weight)
+        X, y = [check_array(x, ensure_2d=False) for x in [X, y]]
 
         # Determine increasing if auto-determination requested
         if self.increasing == 'auto':
@@ -258,41 +264,26 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
         else:
             self.increasing_ = self.increasing
 
-        # If sample_weights is passed, removed zero-weight values and clean
-        # order
-        sample_weight = _check_sample_weight(sample_weight, X, dtype=X.dtype)
-        mask = sample_weight > 0
-        X, y, sample_weight = X[mask], y[mask], sample_weight[mask]
+        # If sample_weights is passed, removed zero-weight values and clean order
+        if sample_weight is not None:
+            sample_weight = check_array(sample_weight, ensure_2d=False)
+            mask = sample_weight > 0
+            X, y, sample_weight = X[mask], y[mask], sample_weight[mask]
+        else:
+            sample_weight = np.ones(len(y))
 
         order = np.lexsort((y, X))
+        order_inv = np.argsort(order)
         X, y, sample_weight = [array[order] for array in [X, y, sample_weight]]
         unique_X, unique_y, unique_sample_weight = _make_unique(
             X, y, sample_weight)
 
-        X = unique_X
-        y = isotonic_regression(unique_y, sample_weight=unique_sample_weight,
-                                y_min=self.y_min, y_max=self.y_max,
-                                increasing=self.increasing_)
+        self.X_ = unique_X
+        self.y_ = isotonic_regression(unique_y, sample_weight=unique_sample_weight,
+                                      y_min=self.y_min, y_max=self.y_max,
+                                      increasing=self.increasing_)
 
-        # Handle the left and right bounds on X
-        self.X_min_, self.X_max_ = np.min(X), np.max(X)
-
-        if trim_duplicates:
-            # Remove unnecessary points for faster prediction
-            keep_data = np.ones((len(y),), dtype=bool)
-            # Aside from the 1st and last point, remove points whose y values
-            # are equal to both the point before and the point after it.
-            keep_data[1:-1] = np.logical_or(
-                np.not_equal(y[1:-1], y[:-2]),
-                np.not_equal(y[1:-1], y[2:])
-            )
-            return X[keep_data], y[keep_data]
-        else:
-            # The ability to turn off trim_duplicates is only used to it make
-            # easier to unit test that removing duplicates in y does not have
-            # any impact the resulting interpolation function (besides
-            # prediction speed).
-            return X, y
+        return order_inv
 
     def fit(self, X, y, sample_weight=None):
         """Fit the model using X, y as training data.
@@ -322,23 +313,15 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
         X is stored for future use, as :meth:`transform` needs X to interpolate
         new input data.
         """
-        check_params = dict(accept_sparse=False, ensure_2d=False)
-        X = check_array(X, dtype=[np.float64, np.float32], **check_params)
-        y = check_array(y, dtype=X.dtype, **check_params)
-        check_consistent_length(X, y, sample_weight)
+        # Build y_
+        self._build_y(X, y, sample_weight)
 
-        # Transform y by running the isotonic regression algorithm and
-        # transform X accordingly.
-        X, y = self._build_y(X, y, sample_weight)
+        # Handle the left and right bounds on X
+        self.X_min_ = np.min(self.X_)
+        self.X_max_ = np.max(self.X_)
 
-        # It is necessary to store the non-redundant part of the training set
-        # on the model to make it possible to support model persistence via
-        # the pickle module as the object built by scipy.interp1d is not
-        # picklable directly.
-        self.X_thresholds_, self.y_thresholds_ = X, y
-
-        # Build the interpolation function
-        self._build_f(X, y)
+        # Build f_
+        self._build_f(self.X_, self.y_)
         return self
 
     def transform(self, T):
@@ -412,8 +395,8 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
         We need to rebuild the interpolation function.
         """
         super().__setstate__(state)
-        if hasattr(self, 'X_thresholds_') and hasattr(self, 'y_thresholds_'):
-            self._build_f(self.X_thresholds_, self.y_thresholds_)
+        if hasattr(self, 'X_') and hasattr(self, 'y_'):
+            self._build_f(self.X_, self.y_)
 
     def _more_tags(self):
         return {'X_types': ['1darray']}
