@@ -1008,7 +1008,7 @@ def paired_distances(X, Y, *, metric="euclidean", **kwds):
 
 
 # Kernels
-def linear_kernel(X, Y=None, dense_output=True):
+def linear_kernel(X, Y=None):
     """
     Compute the linear kernel between X and Y.
 
@@ -1020,18 +1020,12 @@ def linear_kernel(X, Y=None, dense_output=True):
 
     Y : ndarray of shape (n_samples_Y, n_features), default=None
 
-    dense_output : bool, default=True
-        Whether to return dense output even when the input is sparse. If
-        ``False``, the output is sparse if both input arrays are sparse.
-
-        .. versionadded:: 0.20
-
     Returns
     -------
     Gram matrix : ndarray of shape (n_samples_X, n_samples_Y)
     """
     X, Y = check_pairwise_arrays(X, Y)
-    return safe_sparse_dot(X, Y.T, dense_output=dense_output)
+    return safe_sparse_dot(X, Y.T, dense_output=True)
 
 
 def polynomial_kernel(X, Y=None, degree=3, gamma=None, coef0=1):
@@ -1928,6 +1922,7 @@ def pairwise_kernels(X, Y=None, metric="linear", *, filter_params=False,
         Alternatively, if metric is a callable function, it is called on each
         pair of instances (rows) and the resulting value recorded. The callable
         should take two rows from X as input and return the corresponding
+
         kernel value as a single number. This means that callables from
         :mod:`sklearn.metrics.pairwise` are not allowed, as they operate on
         matrices, not single samples. Use the string identifying the kernel
