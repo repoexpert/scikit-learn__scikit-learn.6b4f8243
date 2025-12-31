@@ -11,6 +11,7 @@
 The :mod:`sklearn.feature_extraction.text` submodule gathers utilities to
 build feature vectors from text documents.
 """
+from __future__ import unicode_literals
 
 import array
 from collections import defaultdict
@@ -20,7 +21,6 @@ import numbers
 from operator import itemgetter
 import re
 import unicodedata
-import warnings
 
 import numpy as np
 import scipy.sparse as sp
@@ -29,7 +29,7 @@ from ..base import BaseEstimator, TransformerMixin
 from ..preprocessing import normalize
 from ._hash import FeatureHasher
 from ._stop_words import ENGLISH_STOP_WORDS
-from ..utils.validation import check_is_fitted, check_array, FLOAT_DTYPES
+from ..utils.validation import check_is_fitted
 from ..utils import _IS_32BIT
 from ..utils.fixes import _astype_copy_false
 from ..exceptions import NotFittedError
@@ -802,7 +802,7 @@ def _document_frequency(X):
     if sp.isspmatrix_csr(X):
         return np.bincount(X.indices, minlength=X.shape[1])
     else:
-        return np.diff(X.indptr)
+        return np.diff(sp.csc_matrix(X, copy=False).indptr)
 
 
 class CountVectorizer(_VectorizerMixin, BaseEstimator):
@@ -1434,15 +1434,12 @@ class TfidfTransformer(TransformerMixin, BaseEstimator):
         X : sparse matrix of shape n_samples, n_features)
             A matrix of term/token counts.
         """
-        X = check_array(X, accept_sparse=('csr', 'csc'))
         if not sp.issparse(X):
-            X = sp.csr_matrix(X)
-        dtype = X.dtype if X.dtype in FLOAT_DTYPES else np.float64
+            X = sp.csc_matrix(X)
 
         if self.use_idf:
             n_samples, n_features = X.shape
             df = _document_frequency(X)
-            df = df.astype(dtype, **_astype_copy_false(df))
 
             # perform idf smoothing if required
             df += int(self.smooth_idf)
@@ -1450,11 +1447,9 @@ class TfidfTransformer(TransformerMixin, BaseEstimator):
 
             # log+1 instead of log makes sure terms with zero idf don't get
             # suppressed entirely.
-            idf = np.log(n_samples / df) + 1
-            self._idf_diag = sp.diags(idf, offsets=0,
-                                      shape=(n_features, n_features),
-                                      format='csr',
-                                      dtype=dtype)
+            idf = np.log(float(n_samples) / df) + 1.0
+            self._idf_diag = sp.spdiags(idf, diags=0, m=n_features,
+                                        n=n_features, format='csr')
 
         return self
 
@@ -1474,9 +1469,12 @@ class TfidfTransformer(TransformerMixin, BaseEstimator):
         -------
         vectors : sparse matrix of shape (n_samples, n_features)
         """
-        X = check_array(X, accept_sparse='csr', dtype=FLOAT_DTYPES, copy=copy)
-        if not sp.issparse(X):
-            X = sp.csr_matrix(X, dtype=np.float64)
+        if hasattr(X, 'dtype') and np.issubdtype(X.dtype, np.floating):
+            # preserve float family dtype
+            X = sp.csr_matrix(X, copy=copy)
+        else:
+            # convert counts or binary occurrences to floats
+            X = sp.csr_matrix(X, dtype=np.float64, copy=copy)
 
         n_samples, n_features = X.shape
 
@@ -1735,7 +1733,7 @@ class TfidfVectorizer(CountVectorizer):
                  stop_words=None, token_pattern=r"(?u)\b\w\w+\b",
                  ngram_range=(1, 1), max_df=1.0, min_df=1,
                  max_features=None, vocabulary=None, binary=False,
-                 dtype=np.float64, norm='l2', use_idf=True, smooth_idf=True,
+                 dtype=np.int64, norm='l2', use_idf=True, smooth_idf=True,
                  sublinear_tf=False):
 
         super().__init__(
@@ -1800,13 +1798,6 @@ class TfidfVectorizer(CountVectorizer):
                                  (len(value), len(self.vocabulary)))
         self._tfidf.idf_ = value
 
-    def _check_params(self):
-        if self.dtype not in FLOAT_DTYPES:
-            warnings.warn("Only {} 'dtype' should be used. {} 'dtype' will "
-                          "be converted to np.float64."
-                          .format(FLOAT_DTYPES, self.dtype),
-                          UserWarning)
-
     def fit(self, raw_documents, y=None):
         """Learn vocabulary and idf from training set.
 
@@ -1822,7 +1813,6 @@ class TfidfVectorizer(CountVectorizer):
         self : object
             Fitted vectorizer.
         """
-        self._check_params()
         self._warn_for_unused_params()
         X = super().fit_transform(raw_documents)
         self._tfidf.fit(X)
@@ -1846,7 +1836,6 @@ class TfidfVectorizer(CountVectorizer):
         X : sparse matrix of (n_samples, n_features)
             Tf-idf-weighted document-term matrix.
         """
-        self._check_params()
         X = super().fit_transform(raw_documents)
         self._tfidf.fit(X)
         # X is already a transformed view of raw_documents so
