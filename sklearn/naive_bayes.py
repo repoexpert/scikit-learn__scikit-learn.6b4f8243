@@ -407,18 +407,9 @@ class GaussianNB(_BaseNB):
             # Put epsilon back in each time
             self.sigma_[:, :] -= self.epsilon_
 
-        classes = self.classes_
-
-        unique_y = np.unique(y)
-        unique_y_in_classes = np.in1d(unique_y, classes)
-
-        if not np.all(unique_y_in_classes):
-            raise ValueError("The target label(s) %s in y do not exist in the "
-                             "initial classes %s" %
-                             (unique_y[~unique_y_in_classes], classes))
-
-        for y_i in unique_y:
-            i = classes.searchsorted(y_i)
+        class2idx = dict((cls, idx) for idx, cls in enumerate(self.classes_))
+        for y_i in np.unique(y):
+            i = class2idx[y_i]
             X_i = X[y == y_i, :]
 
             if sample_weight is not None:
@@ -851,7 +842,7 @@ class ComplementNB(_BaseDiscreteNB):
         as a linear model.
 
         .. deprecated:: 0.24
-            ``coef_`` is deprecated in 0.24 and will be removed in 1.1
+            ``intercept_`` is deprecated in 0.24 and will be removed in 1.1
             (renaming of 0.26).
 
     n_features_ : int
