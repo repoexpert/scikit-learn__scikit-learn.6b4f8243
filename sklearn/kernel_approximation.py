@@ -410,8 +410,7 @@ class SkewedChi2Sampler(TransformerMixin, BaseEstimator):
         ----------
         X : array-like, shape (n_samples, n_features)
             New data, where n_samples in the number of samples
-            and n_features is the number of features. All values of X must be
-            strictly greater than "-skewedness".
+            and n_features is the number of features.
 
         Returns
         -------
@@ -421,9 +420,8 @@ class SkewedChi2Sampler(TransformerMixin, BaseEstimator):
 
         X = as_float_array(X, copy=True)
         X = self._validate_data(X, copy=False, reset=False)
-        if (X <= -self.skewedness).any():
-            raise ValueError("X may not contain entries smaller than"
-                             " -skewedness.")
+        if (X < 0).any():
+            raise ValueError("X may not contain entries smaller than zero.")
 
         X += self.skewedness
         np.log(X, X)
