@@ -808,12 +808,6 @@ class ComplementNB(_BaseDiscreteNB):
     class_prior : array-like of shape (n_classes,), default=None
         Prior probabilities of the classes. Not used.
 
-    norm : bool, default=False
-        Whether or not a second normalization of the weights is performed. The
-        default behavior mirrors the implementations found in Mahout and Weka,
-        which do not follow the full algorithm described in Table 9 of the
-        paper.
-
     Attributes
     ----------
     class_count_ : ndarray of shape (n_classes,)
@@ -851,7 +845,7 @@ class ComplementNB(_BaseDiscreteNB):
         as a linear model.
 
         .. deprecated:: 0.24
-            ``coef_`` is deprecated in 0.24 and will be removed in 1.1
+            ``intercept_`` is deprecated in 0.24 and will be removed in 1.1
             (renaming of 0.26).
 
     n_features_ : int
@@ -879,12 +873,10 @@ class ComplementNB(_BaseDiscreteNB):
     """
 
     @_deprecate_positional_args
-    def __init__(self, *, alpha=1.0, fit_prior=True, class_prior=None,
-                 norm=False):
+    def __init__(self, *, alpha=1.0, fit_prior=True, class_prior=None):
         self.alpha = alpha
         self.fit_prior = fit_prior
         self.class_prior = class_prior
-        self.norm = norm
 
     def _more_tags(self):
         return {'requires_positive_X': True}
@@ -900,13 +892,7 @@ class ComplementNB(_BaseDiscreteNB):
         """Apply smoothing to raw counts and compute the weights."""
         comp_count = self.feature_all_ + alpha - self.feature_count_
         logged = np.log(comp_count / comp_count.sum(axis=1, keepdims=True))
-        # _BaseNB.predict uses argmax, but ComplementNB operates with argmin.
-        if self.norm:
-            summed = logged.sum(axis=1, keepdims=True)
-            feature_log_prob = logged / summed
-        else:
-            feature_log_prob = -logged
-        self.feature_log_prob_ = feature_log_prob
+        self.feature_log_prob_ = logged / logged.sum(axis=1, keepdims=True)
 
     def _joint_log_likelihood(self, X):
         """Calculate the class scores for the samples in X."""
