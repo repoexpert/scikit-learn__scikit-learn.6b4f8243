@@ -27,45 +27,6 @@ class _BaseEncoder(TransformerMixin, BaseEstimator):
 
     """
 
-    def _check_X(self, X, force_all_finite=True):
-        """
-        Perform custom check_array:
-        - convert list of strings to object dtype
-        - check for missing values for object dtype data (check_array does
-          not do that)
-        - return list of features (arrays): this list of features is
-          constructed feature by feature to preserve the data types
-          of pandas DataFrame columns, as otherwise information is lost
-          and cannot be used, eg for the `categories_` attribute.
-
-        """
-        if not (hasattr(X, 'iloc') and getattr(X, 'ndim', 0) == 2):
-            # if not a dataframe, do normal check_array validation
-            X_temp = check_array(X, dtype=None,
-                                 force_all_finite=force_all_finite)
-            if (not hasattr(X, 'dtype')
-                    and np.issubdtype(X_temp.dtype, np.str_)):
-                X = check_array(X, dtype=object,
-                                force_all_finite=force_all_finite)
-            else:
-                X = X_temp
-            needs_validation = False
-        else:
-            # pandas dataframe, do validation later column by column, in order
-            # to keep the dtype information to be used in the encoder.
-            needs_validation = force_all_finite
-
-        n_samples, n_features = X.shape
-        X_columns = []
-
-        for i in range(n_features):
-            Xi = self._get_feature(X, feature_idx=i)
-            Xi = check_array(Xi, ensure_2d=False, dtype=None,
-                             force_all_finite=needs_validation)
-            X_columns.append(Xi)
-
-        return X_columns, n_samples, n_features
-
     def _get_feature(self, X, feature_idx):
         if hasattr(X, 'iloc'):
             # pandas dataframes
@@ -73,9 +34,14 @@ class _BaseEncoder(TransformerMixin, BaseEstimator):
         # numpy arrays, sparse arrays
         return X[:, feature_idx]
 
-    def _fit(self, X, handle_unknown='error', force_all_finite=True):
-        X_list, n_samples, n_features = self._check_X(
-            X, force_all_finite=force_all_finite)
+    def _fit(self, X, handle_unknown='error'):
+        X_temp = check_array(X, dtype=None)
+        if not hasattr(X, 'dtype') and np.issubdtype(X_temp.dtype, np.str_):
+            X = check_array(X, dtype=np.object)
+        else:
+            X = X_temp
+
+        n_samples, n_features = X.shape
 
         if self.categories != 'auto':
             if len(self.categories) != n_features:
@@ -85,7 +51,7 @@ class _BaseEncoder(TransformerMixin, BaseEstimator):
         self.categories_ = []
 
         for i in range(n_features):
-            Xi = X_list[i]
+            Xi = X[:, i]
             if self.categories == 'auto':
                 cats = _unique(Xi)
             else:
@@ -109,9 +75,14 @@ class _BaseEncoder(TransformerMixin, BaseEstimator):
                         raise ValueError(msg)
             self.categories_.append(cats)
 
-    def _transform(self, X, handle_unknown='error', force_all_finite=True):
-        X_list, n_samples, n_features = self._check_X(
-            X, force_all_finite=force_all_finite)
+    def _transform(self, X, handle_unknown='error'):
+        X_temp = check_array(X, dtype=None)
+        if not hasattr(X, 'dtype') and np.issubdtype(X_temp.dtype, np.str_):
+            X = check_array(X, dtype=np.object)
+        else:
+            X = X_temp
+
+        n_samples, n_features = X.shape
 
         X_int = np.zeros((n_samples, n_features), dtype=int)
         X_mask = np.ones((n_samples, n_features), dtype=bool)
@@ -125,7 +96,7 @@ class _BaseEncoder(TransformerMixin, BaseEstimator):
             )
 
         for i in range(n_features):
-            Xi = X_list[i]
+            Xi = X[:, i]
             diff, valid_mask = _check_unknown(Xi, self.categories_[i],
                                               return_mask=True)
 
@@ -414,8 +385,7 @@ class OneHotEncoder(_BaseEncoder):
         self
         """
         self._validate_keywords()
-        self._fit(X, handle_unknown=self.handle_unknown,
-                  force_all_finite='allow-nan')
+        self._fit(X, handle_unknown=self.handle_unknown)
         self.drop_idx_ = self._compute_drop_idx()
         return self
 
@@ -458,8 +428,7 @@ class OneHotEncoder(_BaseEncoder):
         """
         check_is_fitted(self)
         # validation of X happens in _check_X called by _transform
-        X_int, X_mask = self._transform(X, handle_unknown=self.handle_unknown,
-                                        force_all_finite='allow-nan')
+        X_int, X_mask = self._transform(X, handle_unknown=self.handle_unknown)
 
         n_samples, n_features = X_int.shape
 
