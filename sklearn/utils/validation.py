@@ -66,11 +66,11 @@ def _deprecate_positional_args(func=None, *, version="1.0 (renaming of 0.25)"):
             args_msg = ['{}={}'.format(name, arg)
                         for name, arg in zip(kwonly_args[:extra_args],
                                              args[-extra_args:])]
-            args_msg = ", ".join(args_msg)
-            warnings.warn(f"Pass {args_msg} as keyword args. From version "
-                          f"{version} passing these as positional arguments "
-                          "will result in an error", FutureWarning)
-            kwargs.update(zip(sig.parameters, args))
+            warnings.warn("Pass {} as keyword args. From version {} "
+                          "passing these as positional arguments will "
+                          "result in an error".format(", ".join(args_msg)),
+                          FutureWarning)
+            kwargs.update({k: arg for k, arg in zip(all_args, args)})
             return f(**kwargs)
         return inner_f
 
