@@ -204,10 +204,26 @@ class GaussianNB(_BaseNB):
         -------
         self : object
         """
-        X, y = self._validate_data(X, y)
+        X, y = check_arrays(X, y, sparse_format='dense')
         y = column_or_1d(y, warn=True)
-        return self._partial_fit(X, y, np.unique(y), _refit=True,
-                                 sample_weight=sample_weight)
+
+        n_samples, n_features = X.shape
+
+        self.classes_ = unique_y = np.unique(y)
+        n_classes = unique_y.shape[0]
+
+        self.theta_ = np.zeros((n_classes, n_features))
+        self.sigma_ = np.zeros((n_classes, n_features))
+        self.class_prior_ = np.zeros(n_classes)
+        self.class_count_ = np.zeros(n_classes)
+        epsilon = 1e-9
+        for i, y_i in enumerate(unique_y):
+            Xi = X[y == y_i, :]
+            self.theta_[i, :] = np.mean(Xi, axis=0)
+            self.sigma_[i, :] = np.var(Xi, axis=0) + epsilon
+            self.class_count_[i] = Xi.shape[0]
+        self.class_prior_[:] = self.class_count_ / n_samples
+        return self
 
     def _check_X(self, X):
         return check_array(X)
@@ -325,39 +341,6 @@ class GaussianNB(_BaseNB):
         -------
         self : object
         """
-        return self._partial_fit(X, y, classes, _refit=False,
-                                 sample_weight=sample_weight)
-
-    def _partial_fit(self, X, y, classes=None, _refit=False,
-                     sample_weight=None):
-        """Actual implementation of Gaussian NB fitting.
-
-        Parameters
-        ----------
-        X : array-like of shape (n_samples, n_features)
-            Training vectors, where n_samples is the number of samples and
-            n_features is the number of features.
-
-        y : array-like of shape (n_samples,)
-            Target values.
-
-        classes : array-like of shape (n_classes,), default=None
-            List of all the classes that can possibly appear in the y vector.
-
-            Must be provided at the first call to partial_fit, can be omitted
-            in subsequent calls.
-
-        _refit : bool, default=False
-            If true, act as though this were the first time we called
-            _partial_fit (ie, throw away any past fitting and start over).
-
-        sample_weight : array-like of shape (n_samples,), default=None
-            Weights applied to individual samples (1. for unweighted).
-
-        Returns
-        -------
-        self : object
-        """
         X, y = check_X_y(X, y)
         if sample_weight is not None:
             sample_weight = _check_sample_weight(sample_weight, X)
@@ -367,9 +350,6 @@ class GaussianNB(_BaseNB):
         # boost the variance by epsilon, a small fraction of the standard
         # deviation of the largest dimension.
         self.epsilon_ = self.var_smoothing * np.var(X, axis=0).max()
-
-        if _refit:
-            self.classes_ = None
 
         if _check_partial_fit_first_call(self, classes):
             # This is the first call to partial_fit:
@@ -851,7 +831,7 @@ class ComplementNB(_BaseDiscreteNB):
         as a linear model.
 
         .. deprecated:: 0.24
-            ``coef_`` is deprecated in 0.24 and will be removed in 1.1
+            ``intercept_`` is deprecated in 0.24 and will be removed in 1.1
             (renaming of 0.26).
 
     n_features_ : int
