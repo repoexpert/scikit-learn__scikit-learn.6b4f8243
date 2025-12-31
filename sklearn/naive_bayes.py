@@ -575,8 +575,6 @@ class _BaseDiscreteNB(_BaseNB):
             sample_weight = np.atleast_2d(sample_weight)
             Y *= sample_weight.T
 
-        class_prior = self.class_prior
-
         # Count raw events from data before updating the class log prior
         # and feature log probas
         self._count(X, Y)
@@ -587,7 +585,7 @@ class _BaseDiscreteNB(_BaseNB):
         # to avoid computing the smooth log probas at each call to partial fit
         alpha = self._check_alpha()
         self._update_feature_log_prob(alpha)
-        self._update_class_log_prior(class_prior=class_prior)
+        self._update_class_log_prior()
         return self
 
     def fit(self, X, y, sample_weight=None):
