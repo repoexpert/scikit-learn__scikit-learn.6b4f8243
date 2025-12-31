@@ -258,12 +258,8 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
         else:
             self.increasing_ = self.increasing
 
-        # If sample_weights is passed, removed zero-weight values and clean
-        # order
-        sample_weight = _check_sample_weight(sample_weight, X, dtype=X.dtype)
-        mask = sample_weight > 0
-        X, y, sample_weight = X[mask], y[mask], sample_weight[mask]
-
+        if sample_weight is None:
+            sample_weight = np.ones(len(y))
         order = np.lexsort((y, X))
         X, y, sample_weight = [array[order] for array in [X, y, sample_weight]]
         unique_X, unique_y, unique_sample_weight = _make_unique(
