@@ -274,7 +274,7 @@ def _yield_all_checks(estimator):
     if is_regressor(estimator):
         for check in _yield_regressor_checks(estimator):
             yield check
-    if hasattr(estimator, 'transform'):
+    if isinstance(estimator, TransformerMixin):
         for check in _yield_transformer_checks(estimator):
             yield check
     if isinstance(estimator, ClusterMixin):
