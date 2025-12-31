@@ -108,6 +108,22 @@ class FitFailedWarning(RuntimeWarning):
     and the cross-validation helper function cross_val_score to warn when there
     is an error while fitting the estimator.
 
+    Examples
+    --------
+    >>> from sklearn.model_selection import GridSearchCV
+    >>> from sklearn.svm import SVR
+    >>> import warnings
+    >>> warnings.simplefilter("always", FitFailedWarning)
+    >>> gs = GridSearchCV(SVR(C=-1), {'kernel': ['linear']}, cv=2,
+    ...                   error_score=0)
+    >>> with warnings.catch_warnings(record=True) as w:
+    ...     gs.fit([[1, 2], [3, 4], [5, 6], [7, 8]], [1, 0, 1, 0])
+    ...     print(repr(w[-1].message))
+    FitFailedWarning('Estimator fit failed. The score on this train-test
+    partition for these parameters will be set to 0.000000.
+    Details: \\nValueError: Penalty term must be positive; got (C=-2)\\n'...)
+
+
     .. versionchanged:: 0.18
        Moved from sklearn.cross_validation.
     """
