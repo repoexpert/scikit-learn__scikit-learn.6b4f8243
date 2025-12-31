@@ -155,9 +155,6 @@ class _BaseEncoder(TransformerMixin, BaseEstimator):
 
         return X_int, X_mask
 
-    def _more_tags(self):
-        return {'X_types': ['categorical']}
-
 
 class OneHotEncoder(_BaseEncoder):
     """
@@ -633,6 +630,9 @@ class OneHotEncoder(_BaseEncoder):
             feature_names.extend(names)
 
         return np.array(feature_names, dtype=object)
+
+    def _more_tags(self):
+        return {'X_types': ['categorical']}
 
 
 class OrdinalEncoder(_BaseEncoder):
