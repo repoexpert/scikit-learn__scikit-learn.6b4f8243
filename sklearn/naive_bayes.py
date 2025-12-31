@@ -133,12 +133,6 @@ class GaussianNB(_BaseNB):
         Prior probabilities of the classes. If specified the priors are not
         adjusted according to the data.
 
-    var_smoothing : float, default=1e-9
-        Portion of the largest variance of all features that is added to
-        variances for calculation stability.
-
-        .. versionadded:: 0.20
-
     Attributes
     ----------
     class_count_ : ndarray of shape (n_classes,)
@@ -149,9 +143,6 @@ class GaussianNB(_BaseNB):
 
     classes_ : ndarray of shape (n_classes,)
         class labels known to the classifier
-
-    epsilon_ : float
-        absolute additive value to variances
 
     sigma_ : ndarray of shape (n_classes, n_features)
         variance of each feature per class
@@ -167,20 +158,19 @@ class GaussianNB(_BaseNB):
     >>> from sklearn.naive_bayes import GaussianNB
     >>> clf = GaussianNB()
     >>> clf.fit(X, Y)
-    GaussianNB()
+    GaussianNB(priors=None)
     >>> print(clf.predict([[-0.8, -1]]))
     [1]
     >>> clf_pf = GaussianNB()
     >>> clf_pf.partial_fit(X, Y, np.unique(Y))
-    GaussianNB()
+    GaussianNB(priors=None)
     >>> print(clf_pf.predict([[-0.8, -1]]))
     [1]
     """
 
     @_deprecate_positional_args
-    def __init__(self, *, priors=None, var_smoothing=1e-9):
+    def __init__(self, *, priors=None):
         self.priors = priors
-        self.var_smoothing = var_smoothing
 
     def fit(self, X, y, sample_weight=None):
         """Fit Gaussian Naive Bayes according to X, y
@@ -366,7 +356,7 @@ class GaussianNB(_BaseNB):
         # will cause numerical errors. To address this, we artificially
         # boost the variance by epsilon, a small fraction of the standard
         # deviation of the largest dimension.
-        self.epsilon_ = self.var_smoothing * np.var(X, axis=0).max()
+        epsilon = 1e-9 * np.var(X, axis=0).max()
 
         if _refit:
             self.classes_ = None
@@ -382,6 +372,7 @@ class GaussianNB(_BaseNB):
             self.class_count_ = np.zeros(n_classes, dtype=np.float64)
 
             # Initialise the class prior
+            n_classes = len(self.classes_)
             # Take into account the priors
             if self.priors is not None:
                 priors = np.asarray(self.priors)
@@ -405,7 +396,7 @@ class GaussianNB(_BaseNB):
                 msg = "Number of features %d does not match previous data %d."
                 raise ValueError(msg % (X.shape[1], self.theta_.shape[1]))
             # Put epsilon back in each time
-            self.sigma_[:, :] -= self.epsilon_
+            self.sigma_[:, :] -= epsilon
 
         classes = self.classes_
 
@@ -436,7 +427,7 @@ class GaussianNB(_BaseNB):
             self.sigma_[i, :] = new_sigma
             self.class_count_[i] += N_i
 
-        self.sigma_[:, :] += self.epsilon_
+        self.sigma_[:, :] += epsilon
 
         # Update if only no priors is provided
         if self.priors is None:
@@ -851,7 +842,7 @@ class ComplementNB(_BaseDiscreteNB):
         as a linear model.
 
         .. deprecated:: 0.24
-            ``coef_`` is deprecated in 0.24 and will be removed in 1.1
+            ``intercept_`` is deprecated in 0.24 and will be removed in 1.1
             (renaming of 0.26).
 
     n_features_ : int
