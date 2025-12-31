@@ -199,9 +199,7 @@ def check_paired_arrays(X, Y):
 
 
 # Pairwise distances
-@_deprecate_positional_args
-def euclidean_distances(X, Y=None, *, Y_norm_squared=None, squared=False,
-                        X_norm_squared=None):
+def euclidean_distances(X, Y=None, Y_norm_squared=None, squared=False):
     """
     Considering the rows of X (and Y=X) as vectors, compute the
     distance matrix between each pair of vectors.
@@ -213,12 +211,11 @@ def euclidean_distances(X, Y=None, *, Y_norm_squared=None, squared=False,
 
     This formulation has two advantages over other ways of computing distances.
     First, it is computationally efficient when dealing with sparse data.
-    Second, if one argument varies but the other remains unchanged, then
-    `dot(x, x)` and/or `dot(y, y)` can be pre-computed.
+    Second, if x varies but y remains unchanged, then the right-most dot
+    product `dot(y, y)` can be pre-computed.
 
     However, this is not the most precise way of doing this computation,
-    because this equation potentially suffers from "catastrophic cancellation".
-    Also, the distance matrix returned by this function may not be exactly
+    and the distance matrix returned by this function may not be exactly
     symmetric as required by, e.g., ``scipy.spatial.distance`` functions.
 
     Read more in the :ref:`User Guide <metrics>`.
@@ -236,27 +233,16 @@ def euclidean_distances(X, Y=None, *, Y_norm_squared=None, squared=False,
         ``(Y**2).sum(axis=1)``)
         May be ignored in some cases, see the note below.
 
-    squared : bool, default=False
+    squared : boolean, optional
         Return squared Euclidean distances.
-
-    X_norm_squared : array-like of shape (n_samples_X,) or (n_samples_X, 1) \
-            or (1, n_samples_X), default=None
-        Pre-computed dot-products of vectors in X (e.g.,
-        ``(X**2).sum(axis=1)``)
-        May be ignored in some cases, see the note below.
-
-    Notes
-    -----
-    To achieve better accuracy, `X_norm_squared` and `Y_norm_squared` may be
-    unused if they are passed as ``float32``.
 
     Returns
     -------
-    distances : ndarray of shape (n_samples_X, n_samples_Y)
+    distances : {array, sparse matrix}, shape (n_samples_1, n_samples_2)
 
     See Also
     --------
-    paired_distances : Distances betweens pairs of elements of X and Y.
+    paired_distances : distances betweens pairs of elements of X and Y.
 
     Examples
     --------
@@ -271,33 +257,36 @@ def euclidean_distances(X, Y=None, *, Y_norm_squared=None, squared=False,
     array([[1.        ],
            [1.41421356]])
     """
+    # should not need X_norm_squared because if you could precompute that as
+    # well as Y, then you should just pre-compute the output and not even
+    # call this function.
     X, Y = check_pairwise_arrays(X, Y)
 
-    if X_norm_squared is not None:
-        X_norm_squared = check_array(X_norm_squared, ensure_2d=False)
-        original_shape = X_norm_squared.shape
-        if X_norm_squared.shape == (X.shape[0],):
-            X_norm_squared = X_norm_squared.reshape(-1, 1)
-        if X_norm_squared.shape == (1, X.shape[0]):
-            X_norm_squared = X_norm_squared.T
-        if X_norm_squared.shape != (X.shape[0], 1):
-            raise ValueError(
-                f"Incompatible dimensions for X of shape {X.shape} and "
-                f"X_norm_squared of shape {original_shape}.")
-
     if Y_norm_squared is not None:
-        Y_norm_squared = check_array(Y_norm_squared, ensure_2d=False)
-        original_shape = Y_norm_squared.shape
-        if Y_norm_squared.shape == (Y.shape[0],):
-            Y_norm_squared = Y_norm_squared.reshape(1, -1)
-        if Y_norm_squared.shape == (Y.shape[0], 1):
-            Y_norm_squared = Y_norm_squared.T
-        if Y_norm_squared.shape != (1, Y.shape[0]):
+        YY = check_array(Y_norm_squared)
+        if YY.shape != (1, Y.shape[0]):
             raise ValueError(
-                f"Incompatible dimensions for Y of shape {Y.shape} and "
-                f"Y_norm_squared of shape {original_shape}.")
+                "Incompatible dimensions for Y and Y_norm_squared")
+    else:
+        YY = row_norms(Y, squared=True)[np.newaxis, :]
 
-    return _euclidean_distances(X, Y, X_norm_squared, Y_norm_squared, squared)
+    if X is Y:  # shortcut in the common case euclidean_distances(X, X)
+        XX = YY.T
+    else:
+        XX = row_norms(X, squared=True)[:, np.newaxis]
+
+    distances = safe_sparse_dot(X, Y.T, dense_output=True)
+    distances *= -2
+    distances += XX
+    distances += YY
+    np.maximum(distances, 0, out=distances)
+
+    if X is Y:
+        # Ensure that distances between vectors and themselves are set to 0.0.
+        # This may not be the case due to floating point rounding errors.
+        np.fill_diagonal(distances, 0)
+
+    return distances if squared else np.sqrt(distances, out=distances)
 
 
 def _euclidean_distances(X, Y, X_norm_squared=None, Y_norm_squared=None,
