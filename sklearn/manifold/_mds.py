@@ -395,7 +395,7 @@ class MDS(BaseEstimator):
                 "version 0.24 and will be removed in 1.1 (renaming of 0.26).")
     @property
     def _pairwise(self):
-        return self.dissimilarity == "precomputed"
+        return self.kernel == "precomputed"
 
     def fit(self, X, y=None, init=None):
         """
