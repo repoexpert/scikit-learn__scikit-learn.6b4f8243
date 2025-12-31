@@ -291,9 +291,6 @@ class OneHotEncoder(_BaseEncoder):
     >>> enc.inverse_transform([[0, 1, 1, 0, 0], [0, 0, 0, 1, 0]])
     array([['Male', 1],
            [None, 2]], dtype=object)
-    >>> enc.get_feature_names(['gender', 'group'])
-    array(['gender_Female', 'gender_Male', 'group_1', 'group_2', 'group_3'],
-      dtype=object)
 
     One can always drop the first column for each feature:
 
@@ -598,41 +595,6 @@ class OneHotEncoder(_BaseEncoder):
                 X_tr[mask, idx] = None
 
         return X_tr
-
-    def get_feature_names(self, input_features=None):
-        """
-        Return feature names for output features.
-
-        Parameters
-        ----------
-        input_features : list of str of shape (n_features,)
-            String names for input features if available. By default,
-            "x0", "x1", ... "xn_features" is used.
-
-        Returns
-        -------
-        output_feature_names : ndarray of shape (n_output_features,)
-            Array of feature names.
-        """
-        check_is_fitted(self)
-        cats = self.categories_
-        if input_features is None:
-            input_features = ['x%d' % i for i in range(len(cats))]
-        elif len(input_features) != len(self.categories_):
-            raise ValueError(
-                "input_features should have length equal to number of "
-                "features ({}), got {}".format(len(self.categories_),
-                                               len(input_features)))
-
-        feature_names = []
-        for i in range(len(cats)):
-            names = [
-                input_features[i] + '_' + str(t) for t in cats[i]]
-            if self.drop_idx_ is not None and self.drop_idx_[i] is not None:
-                names.pop(self.drop_idx_[i])
-            feature_names.extend(names)
-
-        return np.array(feature_names, dtype=object)
 
 
 class OrdinalEncoder(_BaseEncoder):
