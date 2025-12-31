@@ -81,9 +81,27 @@ def clone(estimator, *, safe=True):
     for name in new_object_params:
         param1 = new_object_params[name]
         param2 = params_set[name]
-        if param1 is not param2:
+        if isinstance(param1, np.ndarray) or sp.issparse(param1):
+            # For arrays, equality means same shape and values.
+            # For sparse matrices, equality means same format, shape, data,
+            # indices, and indptr.
+            equality_test = (
+                param1.shape == param2.shape and
+                np.allclose(param1, param2, equal_nan=True)
+            )
+            if sp.issparse(param1):
+                equality_test = (
+                    equality_test and
+                    param1.format == param2.format and
+                    np.array_equal(param1.data, param2.data) and
+                    np.array_equal(param1.indices, param2.indices) and
+                    np.array_equal(param1.indptr, param2.indptr)
+                )
+        else:
+            equality_test = new_object_params[name] == params_set[name]
+        if not equality_test:
             raise RuntimeError('Cannot clone object %s, as the constructor '
-                               'either does not set or modifies parameter %s' %
+                               'does not seem to set parameter %s' %
                                (estimator, name))
     return new_object
 
