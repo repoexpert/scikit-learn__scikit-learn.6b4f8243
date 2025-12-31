@@ -101,7 +101,7 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
         self.random_state = random_state
         self.constant = constant
 
-    def fit(self, X, y, sample_weight=None):
+    def fit(self, X, y):
         """Fit the random classifier.
 
         Parameters
@@ -111,9 +111,6 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
 
         y : array-like of shape (n_samples,) or (n_samples, n_outputs)
             Target values.
-
-        sample_weight : array-like of shape (n_samples,), default=None
-            Sample weights.
 
         Returns
         -------
@@ -151,9 +148,6 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
 
         check_consistent_length(X, y)
 
-        if sample_weight is not None:
-            sample_weight = _check_sample_weight(sample_weight, X)
-
         if self._strategy == "constant":
             if self.constant is None:
                 raise ValueError("Constant target value has to be specified "
@@ -166,7 +160,7 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
 
         (self.classes_,
          self.n_classes_,
-         self.class_prior_) = class_distribution(y, sample_weight)
+         self.class_prior_) = class_distribution(y)
 
         if self._strategy == "constant":
             for k in range(self.n_outputs_):
