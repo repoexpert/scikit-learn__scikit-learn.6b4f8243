@@ -1214,7 +1214,7 @@ def learning_curve(estimator, X, y, *, groups=None,
                    train_sizes=np.linspace(0.1, 1.0, 5), cv=None,
                    scoring=None, exploit_incremental_learning=False,
                    n_jobs=None, pre_dispatch="all", verbose=0, shuffle=False,
-                   random_state=None, error_score=np.nan, return_times=False,
+                   random_state=None, error_score=np.nan,
                    fit_params=None):
     """Learning curve.
 
@@ -1316,9 +1316,6 @@ def learning_curve(estimator, X, y, *, groups=None,
 
         .. versionadded:: 0.20
 
-    return_times : bool, default=False
-        Whether to return the fit and score times.
-
     fit_params : dict, default=None
         Parameters to pass to the fit method of the estimator.
 
@@ -1336,14 +1333,6 @@ def learning_curve(estimator, X, y, *, groups=None,
 
     test_scores : array of shape (n_ticks, n_cv_folds)
         Scores on test set.
-
-    fit_times : array of shape (n_ticks, n_cv_folds)
-        Times spent for fitting in seconds. Only present if ``return_times``
-        is True.
-
-    score_times : array of shape (n_ticks, n_cv_folds)
-        Times spent for scoring in seconds. Only present if ``return_times``
-        is True.
 
     Notes
     -----
@@ -1382,7 +1371,7 @@ def learning_curve(estimator, X, y, *, groups=None,
         classes = np.unique(y) if is_classifier(estimator) else None
         out = parallel(delayed(_incremental_fit_estimator)(
             clone(estimator), X, y, classes, train, test, train_sizes_abs,
-            scorer, verbose, return_times, error_score=error_score,
+            scorer, verbose, error_score=error_score,
             fit_params=fit_params)
             for train, test in cv_iter
         )
@@ -1396,7 +1385,7 @@ def learning_curve(estimator, X, y, *, groups=None,
         results = parallel(delayed(_fit_and_score)(
             clone(estimator), X, y, scorer, train, test, verbose,
             parameters=None, fit_params=fit_params, return_train_score=True,
-            error_score=error_score, return_times=return_times)
+            error_score=error_score)
             for train, test in train_test_proportions
         )
         results = _aggregate_score_dicts(results)
@@ -1404,15 +1393,7 @@ def learning_curve(estimator, X, y, *, groups=None,
         test_scores = results["test_scores"].reshape(-1, n_unique_ticks).T
         out = [train_scores, test_scores]
 
-        if return_times:
-            fit_times = results["fit_time"].reshape(-1, n_unique_ticks).T
-            score_times = results["score_time"].reshape(-1, n_unique_ticks).T
-            out.extend([fit_times, score_times])
-
     ret = train_sizes_abs, out[0], out[1]
-
-    if return_times:
-        ret = ret + (out[2], out[3])
 
     return ret
 
@@ -1478,9 +1459,9 @@ def _translate_train_sizes(train_sizes, n_max_training_samples):
 
 def _incremental_fit_estimator(estimator, X, y, classes, train, test,
                                train_sizes, scorer, verbose,
-                               return_times, error_score, fit_params):
+                               error_score, fit_params):
     """Train estimator on training subsets incrementally and compute scores."""
-    train_scores, test_scores, fit_times, score_times = [], [], [], []
+    train_scores, test_scores = [], []
     partitions = zip(train_sizes, np.split(train, train_sizes)[:-1])
     if fit_params is None:
         fit_params = {}
@@ -1490,17 +1471,12 @@ def _incremental_fit_estimator(estimator, X, y, classes, train, test,
         X_partial_train, y_partial_train = _safe_split(estimator, X, y,
                                                        partial_train)
         X_test, y_test = _safe_split(estimator, X, y, test, train_subset)
-        start_fit = time.time()
         if y_partial_train is None:
             estimator.partial_fit(X_partial_train, classes=classes,
                                   **fit_params)
         else:
             estimator.partial_fit(X_partial_train, y_partial_train,
                                   classes=classes, **fit_params)
-        fit_time = time.time() - start_fit
-        fit_times.append(fit_time)
-
-        start_score = time.time()
 
         test_scores.append(
             _score(estimator, X_test, y_test, scorer, error_score)
@@ -1509,13 +1485,7 @@ def _incremental_fit_estimator(estimator, X, y, classes, train, test,
             _score(estimator, X_train, y_train, scorer, error_score)
         )
 
-        score_time = time.time() - start_score
-        score_times.append(score_time)
-
-    ret = ((train_scores, test_scores, fit_times, score_times)
-           if return_times else (train_scores, test_scores))
-
-    return np.array(ret).T
+    return np.array((train_scores, test_scores)).T
 
 
 @_deprecate_positional_args
