@@ -1289,7 +1289,7 @@ def check_transformers_unfitted(name, transformer):
 
     transformer = clone(transformer)
     with raises(
-        (AttributeError, ValueError),
+        NotFittedError,
         err_msg="The unfitted "
         f"transformer {name} does not raise an error when "
         "transform is called. Perhaps use "
@@ -2135,10 +2135,8 @@ def check_estimators_fit_returns_self(
 
 @ignore_warnings
 def check_estimators_unfitted(name, estimator_orig):
-    """Check that predict raises an exception in an unfitted estimator.
-
-    Unfitted estimators should raise a NotFittedError.
-    """
+    """Check if NotFittedError is raised when calling predict and related
+    functions"""
     # Common test for Regressors, Classifiers and Outlier detection estimators
     X, y = _regression_dataset()
 
