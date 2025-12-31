@@ -206,11 +206,6 @@ def euclidean_distances(X, Y=None, *, Y_norm_squared=None, squared=False,
     Considering the rows of X (and Y=X) as vectors, compute the
     distance matrix between each pair of vectors.
 
-    For efficiency reasons, the euclidean distance between a pair of row
-    vector x and y is computed as::
-
-        dist(x, y) = sqrt(dot(x, x) - 2 * dot(x, y) + dot(y, y))
-
     This formulation has two advantages over other ways of computing distances.
     First, it is computationally efficient when dealing with sparse data.
     Second, if one argument varies but the other remains unchanged, then
@@ -232,8 +227,7 @@ def euclidean_distances(X, Y=None, *, Y_norm_squared=None, squared=False,
 
     Y_norm_squared : array-like of shape (n_samples_Y,) or (n_samples_Y, 1) \
             or (1, n_samples_Y), default=None
-        Pre-computed dot-products of vectors in Y (e.g.,
-        ``(Y**2).sum(axis=1)``)
+        Pre-computed (Y**2).sum(axis=1)
         May be ignored in some cases, see the note below.
 
     squared : bool, default=False
@@ -343,11 +337,6 @@ def _euclidean_distances(X, Y, X_norm_squared=None, Y_norm_squared=None,
         distances += XX
         distances += YY
     np.maximum(distances, 0, out=distances)
-
-    # Ensure that distances between vectors and themselves are set to 0.0.
-    # This may not be the case due to floating point rounding errors.
-    if X is Y:
-        np.fill_diagonal(distances, 0)
 
     return distances if squared else np.sqrt(distances, out=distances)
 
