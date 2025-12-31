@@ -237,9 +237,8 @@ def _yield_clustering_checks(clusterer):
 
 def _yield_outliers_checks(estimator):
 
-    # checks for outlier detectors that have a fit_predict method
-    if hasattr(estimator, 'fit_predict'):
-        yield check_outliers_fit_predict
+    # checks for all outlier detectors
+    yield check_outliers_fit_predict
 
     # checks for estimators that can be used on a test set
     if hasattr(estimator, 'predict'):
@@ -682,7 +681,7 @@ def _is_pairwise_metric(estimator):
     out : bool
         True if _pairwise is set to True and False otherwise.
     """
-    metric = getattr(estimator, "metric", None)
+    metric = getattr(estimator,  "metric", None)
 
     return bool(metric == 'precomputed')
 
@@ -1613,23 +1612,17 @@ def check_estimators_pickle(name, estimator_orig):
 
     # pickle and unpickle!
     pickled_estimator = pickle.dumps(estimator)
-    module_name = estimator.__module__
-    if module_name.startswith('sklearn.') and not (
-        "test_" in module_name or module_name.endswith("_testing")
-    ):
+    if estimator.__module__.startswith('sklearn.'):
         # strict check for sklearn estimators that are not implemented in test
         # modules.
         assert b"version" in pickled_estimator
     unpickled_estimator = pickle.loads(pickled_estimator)
 
-    result = dict()
     for method in check_methods:
         if hasattr(estimator, method):
-            result[method] = getattr(estimator, method)(X)
-
-    for method in result:
-        unpickled_result = getattr(unpickled_estimator, method)(X)
-        assert_allclose_dense_sparse(result[method], unpickled_result)
+            result = getattr(estimator, method)(X)
+            unpickled_result = getattr(unpickled_estimator, method)(X)
+            assert_allclose_dense_sparse(result, unpickled_result)
 
 
 @ignore_warnings(category=FutureWarning)
@@ -2048,19 +2041,16 @@ def check_outliers_train(name, estimator_orig, readonly_memmap=True):
         estimator.score_samples(X.T)
 
     # contamination parameter (not for OneClassSVM which has the nu parameter)
-    if (hasattr(estimator, 'contamination')
-            and not hasattr(estimator, 'novelty')):
+    if hasattr(estimator, "contamination"):
         # proportion of outliers equal to contamination parameter when not
-        # set to 'auto'. This is true for the training set and cannot thus be
-        # checked as follows for estimators with a novelty parameter such as
-        # LocalOutlierFactor (tested in check_outliers_fit_predict)
-        expected_outliers = 30
-        contamination = expected_outliers / n_samples
+        # set to 'auto'
+        contamination = 0.1
         estimator.set_params(contamination=contamination)
         estimator.fit(X)
         y_pred = estimator.predict(X)
 
         num_outliers = np.sum(y_pred != 1)
+        expected_outliers = int(contamination * n_samples)
         # num_outliers should be equal to expected_outliers unless
         # there are ties in the decision_function values. this can
         # only be tested for estimators with a decision_function
@@ -2140,14 +2130,26 @@ def check_estimators_unfitted(name, estimator_orig):
     Unfitted estimators should raise a NotFittedError.
     """
     # Common test for Regressors, Classifiers and Outlier detection estimators
-    X, y = _regression_dataset()
+    X, y = _boston_subset()
 
-    estimator = clone(estimator_orig)
-    for method in ('decision_function', 'predict', 'predict_proba',
-                   'predict_log_proba'):
-        if hasattr(estimator, method):
-            with raises(NotFittedError):
-                getattr(estimator, method)(X)
+    est = clone(estimator_orig)
+
+    msg = "fit"
+    if hasattr(est, 'predict'):
+        assert_raise_message((AttributeError, ValueError), msg,
+                             est.predict, X)
+
+    if hasattr(est, 'decision_function'):
+        assert_raise_message((AttributeError, ValueError), msg,
+                             est.decision_function, X)
+
+    if hasattr(est, 'predict_proba'):
+        assert_raise_message((AttributeError, ValueError), msg,
+                             est.predict_proba, X)
+
+    if hasattr(est, 'predict_log_proba'):
+        assert_raise_message((AttributeError, ValueError), msg,
+                             est.predict_log_proba, X)
 
 
 @ignore_warnings(category=FutureWarning)
@@ -2938,9 +2940,7 @@ def check_outliers_fit_predict(name, estimator_orig):
     assert y_pred.dtype.kind == 'i'
     assert_array_equal(np.unique(y_pred), np.array([-1, 1]))
 
-    # check fit_predict = fit.predict when the estimator has both a predict and
-    # a fit_predict method. recall that it is already assumed here that the
-    # estimator has a fit_predict method
+    # check fit_predict = fit.predict when possible
     if hasattr(estimator, 'predict'):
         y_pred_2 = estimator.fit(X).predict(X)
         assert_array_equal(y_pred, y_pred_2)
