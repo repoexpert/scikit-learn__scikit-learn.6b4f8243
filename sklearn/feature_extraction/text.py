@@ -947,24 +947,6 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
     dtype : type, default=np.int64
         Type of the matrix returned by fit_transform() or transform().
 
-    Attributes
-    ----------
-    vocabulary_ : dict
-        A mapping of terms to feature indices.
-
-    fixed_vocabulary_: boolean
-        True if a fixed vocabulary of term to indices mapping
-        is provided by the user
-
-    stop_words_ : set
-        Terms that were ignored because they either:
-
-          - occurred in too many documents (`max_df`)
-          - occurred in too few documents (`min_df`)
-          - were cut off by feature selection (`max_features`).
-
-        This is only available if no vocabulary was given.
-
     Examples
     --------
     >>> from sklearn.feature_extraction.text import CountVectorizer
@@ -1219,7 +1201,7 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
                     "max_df corresponds to < documents than min_df")
             if max_features is not None:
                 X = self._sort_features(X, vocabulary)
-            X, self.stop_words_ = self._limit_features(X, vocabulary,
+            X, self.max_df_stop_words_ = self._limit_features(X, vocabulary,
                                                        max_doc_count,
                                                        min_doc_count,
                                                        max_features)
