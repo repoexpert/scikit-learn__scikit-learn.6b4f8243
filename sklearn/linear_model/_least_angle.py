@@ -21,7 +21,6 @@ from ._base import LinearModel
 from ..base import RegressorMixin, MultiOutputMixin
 # mypy error: Module 'sklearn.utils' has no attribute 'arrayfuncs'
 from ..utils import arrayfuncs, as_float_array  # type: ignore
-from ..utils import check_random_state
 from ..model_selection import check_cv
 from ..exceptions import ConvergenceWarning
 from ..utils.validation import _deprecate_positional_args
@@ -848,20 +847,6 @@ class Lars(MultiOutputMixin, RegressorMixin, LinearModel):
         setting ``fit_path`` to ``False`` will lead to a speedup, especially
         with a small alpha.
 
-    jitter : float, default=None
-        Upper bound on a uniform noise parameter to be added to the
-        `y` values, to satisfy the model's assumption of
-        one-at-a-time computations. Might help with stability.
-
-        .. versionadded:: 0.23
-
-    random_state : int, RandomState instance or None, default=None
-        Determines random number generation for jittering. Pass an int
-        for reproducible output across multiple function calls.
-        See :term:`Glossary <random_state>`. Ignored if `jitter` is None.
-
-        .. versionadded:: 0.23
-
     Attributes
     ----------
     alphas_ : array-like of shape (n_alphas + 1,) or list of thereof of \
@@ -912,8 +897,7 @@ class Lars(MultiOutputMixin, RegressorMixin, LinearModel):
     @_deprecate_positional_args
     def __init__(self, *, fit_intercept=True, verbose=False, normalize=True,
                  precompute='auto', n_nonzero_coefs=500,
-                 eps=np.finfo(float).eps, copy_X=True, fit_path=True,
-                 jitter=None, random_state=None):
+                 eps=np.finfo(float).eps, copy_X=True, fit_path=True):
         self.fit_intercept = fit_intercept
         self.verbose = verbose
         self.normalize = normalize
@@ -922,8 +906,6 @@ class Lars(MultiOutputMixin, RegressorMixin, LinearModel):
         self.eps = eps
         self.copy_X = copy_X
         self.fit_path = fit_path
-        self.jitter = jitter
-        self.random_state = random_state
 
     @staticmethod
     def _get_gram(precompute, X, y):
@@ -1023,12 +1005,6 @@ class Lars(MultiOutputMixin, RegressorMixin, LinearModel):
         else:
             max_iter = self.max_iter
 
-        if self.jitter is not None:
-            rng = check_random_state(self.random_state)
-
-            noise = rng.uniform(high=self.jitter, size=len(y))
-            y = y + noise
-
         self._fit(X, y, max_iter=max_iter, alpha=alpha, fit_path=self.fit_path,
                   Xy=Xy)
 
@@ -1105,20 +1081,6 @@ class LassoLars(Lars):
         algorithm are typically in congruence with the solution of the
         coordinate descent Lasso estimator.
 
-    jitter : float, default=None
-        Upper bound on a uniform noise parameter to be added to the
-        `y` values, to satisfy the model's assumption of
-        one-at-a-time computations. Might help with stability.
-
-        .. versionadded:: 0.23
-
-    random_state : int, RandomState instance or None, default=None
-        Determines random number generation for jittering. Pass an int
-        for reproducible output across multiple function calls.
-        See :term:`Glossary <random_state>`. Ignored if `jitter` is None.
-
-        .. versionadded:: 0.23
-
     Attributes
     ----------
     alphas_ : array-like of shape (n_alphas + 1,) or list of thereof of shape \
@@ -1173,7 +1135,7 @@ class LassoLars(Lars):
     def __init__(self, alpha=1.0, *, fit_intercept=True, verbose=False,
                  normalize=True, precompute='auto', max_iter=500,
                  eps=np.finfo(float).eps, copy_X=True, fit_path=True,
-                 positive=False, jitter=None, random_state=None):
+                 positive=False):
         self.alpha = alpha
         self.fit_intercept = fit_intercept
         self.max_iter = max_iter
@@ -1184,8 +1146,6 @@ class LassoLars(Lars):
         self.copy_X = copy_X
         self.eps = eps
         self.fit_path = fit_path
-        self.jitter = jitter
-        self.random_state = random_state
 
 
 ###############################################################################
