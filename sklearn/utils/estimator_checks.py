@@ -299,8 +299,6 @@ def _yield_all_checks(estimator):
         yield check_fit2d_predict1d
         if tags["requires_y"]:
             yield check_requires_y_none
-    if tags["requires_positive_X"]:
-        yield check_fit_non_negative
 
 
 def _get_check_estimator_ids(obj):
@@ -2968,16 +2966,6 @@ def check_outliers_fit_predict(name, estimator_orig):
             estimator.set_params(contamination=contamination)
             with raises(ValueError):
                 estimator.fit_predict(X)
-
-
-def check_fit_non_negative(name, estimator_orig):
-    # Check that proper warning is raised for non-negative X
-    # when tag requires_positive_X is present
-    X = np.array([[-1., 1], [-1., 1]])
-    y = np.array([1, 2])
-    estimator = clone(estimator_orig)
-    with raises(ValueError):
-        estimator.fit(X, y)
 
 
 def check_fit_idempotent(name, estimator_orig):

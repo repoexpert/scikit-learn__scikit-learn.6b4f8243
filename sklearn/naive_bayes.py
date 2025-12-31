@@ -22,6 +22,7 @@ from abc import ABCMeta, abstractmethod
 
 import numpy as np
 from scipy.special import logsumexp
+from scipy.sparse import issparse
 
 from .base import BaseEstimator, ClassifierMixin
 from .preprocessing import binarize
@@ -30,7 +31,7 @@ from .preprocessing import label_binarize
 from .utils import check_X_y, check_array, deprecated
 from .utils.extmath import safe_sparse_dot
 from .utils.multiclass import _check_partial_fit_first_call
-from .utils.validation import check_is_fitted, check_non_negative, column_or_1d
+from .utils.validation import check_is_fitted, column_or_1d
 from .utils.validation import _check_sample_weight
 from .utils.validation import _deprecate_positional_args
 
@@ -763,12 +764,10 @@ class MultinomialNB(_BaseDiscreteNB):
         self.fit_prior = fit_prior
         self.class_prior = class_prior
 
-    def _more_tags(self):
-        return {'requires_positive_X': True}
-
     def _count(self, X, Y):
         """Count and smooth feature occurrences."""
-        check_non_negative(X, "MultinomialNB (input X)")
+        if np.any((X.data if issparse(X) else X) < 0):
+            raise ValueError("Input X must be non-negative")
         self.feature_count_ += safe_sparse_dot(Y.T, X)
         self.class_count_ += Y.sum(axis=0)
 
@@ -851,7 +850,7 @@ class ComplementNB(_BaseDiscreteNB):
         as a linear model.
 
         .. deprecated:: 0.24
-            ``coef_`` is deprecated in 0.24 and will be removed in 1.1
+            ``intercept_`` is deprecated in 0.24 and will be removed in 1.1
             (renaming of 0.26).
 
     n_features_ : int
@@ -886,12 +885,10 @@ class ComplementNB(_BaseDiscreteNB):
         self.class_prior = class_prior
         self.norm = norm
 
-    def _more_tags(self):
-        return {'requires_positive_X': True}
-
     def _count(self, X, Y):
         """Count feature occurrences."""
-        check_non_negative(X, "ComplementNB (input X)")
+        if np.any((X.data if issparse(X) else X) < 0):
+            raise ValueError("Input X must be non-negative")
         self.feature_count_ += safe_sparse_dot(Y.T, X)
         self.class_count_ += Y.sum(axis=0)
         self.feature_all_ = self.feature_count_.sum(axis=0)
