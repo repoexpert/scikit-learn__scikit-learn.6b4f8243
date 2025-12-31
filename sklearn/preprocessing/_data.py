@@ -22,16 +22,15 @@ from ..base import BaseEstimator, TransformerMixin
 from ..utils import check_array
 from ..utils.deprecation import deprecated
 from ..utils.extmath import row_norms
-from ..utils.extmath import (_incremental_mean_and_var,
-                             _incremental_weighted_mean_and_var)
+from ..utils.extmath import _incremental_mean_and_var
 from ..utils.sparsefuncs_fast import (inplace_csr_row_normalize_l1,
                                       inplace_csr_row_normalize_l2)
 from ..utils.sparsefuncs import (inplace_column_scale,
                                  mean_variance_axis, incr_mean_variance_axis,
                                  min_max_axis)
 from ..utils.validation import (check_is_fitted, check_random_state,
-                                _check_sample_weight,
                                 FLOAT_DTYPES, _deprecate_positional_args)
+
 from ._csr_polynomial_expansion import _csr_polynomial_expansion
 
 from ._encoders import OneHotEncoder
@@ -661,7 +660,7 @@ class StandardScaler(TransformerMixin, BaseEstimator):
     --------
     scale : Equivalent function without the estimator API.
 
-    :class:`~sklearn.decomposition.PCA` : Further removes the linear
+    :class:`~sklearn.decomposition.PCA` : Further removes the linear 
         correlation across features with 'whiten=True'.
 
     Notes
@@ -698,7 +697,7 @@ class StandardScaler(TransformerMixin, BaseEstimator):
             del self.mean_
             del self.var_
 
-    def fit(self, X, y=None, sample_weight=None):
+    def fit(self, X, y=None):
         """Compute the mean and std to be used for later scaling.
 
         Parameters
@@ -710,12 +709,6 @@ class StandardScaler(TransformerMixin, BaseEstimator):
         y : None
             Ignored.
 
-        sample_weight : array-like of shape (n_samples,), default=None
-            Individual weights for each sample.
-
-            .. versionadded:: 0.24
-               parameter *sample_weight* support to StandardScaler.
-
         Returns
         -------
         self : object
@@ -724,9 +717,9 @@ class StandardScaler(TransformerMixin, BaseEstimator):
 
         # Reset internal state before fitting
         self._reset()
-        return self.partial_fit(X, y, sample_weight)
+        return self.partial_fit(X, y)
 
-    def partial_fit(self, X, y=None, sample_weight=None):
+    def partial_fit(self, X, y=None):
         """
         Online computation of mean and std on X for later scaling.
 
@@ -748,12 +741,6 @@ class StandardScaler(TransformerMixin, BaseEstimator):
         y : None
             Ignored.
 
-        sample_weight : array-like of shape (n_samples,), default=None
-            Individual weights for each sample.
-
-            .. versionadded:: 0.24
-               parameter *sample_weight* support to StandardScaler.
-
         Returns
         -------
         self : object
@@ -765,10 +752,6 @@ class StandardScaler(TransformerMixin, BaseEstimator):
                                 force_all_finite='allow-nan', reset=first_call)
         n_features = X.shape[1]
 
-        if sample_weight is not None:
-            sample_weight = _check_sample_weight(sample_weight, X,
-                                                 dtype=X.dtype)
-
         # Even in the case of `with_mean=False`, we update the mean anyway
         # This is needed for the incremental computation of the var
         # See incr_mean_variance_axis and _incremental_mean_variance_axis
@@ -776,7 +759,7 @@ class StandardScaler(TransformerMixin, BaseEstimator):
         # if n_samples_seen_ is an integer (i.e. no missing values), we need to
         # transform it to a NumPy array of shape (n_features,) required by
         # incr_mean_variance_axis and _incremental_variance_axis
-        dtype = np.int64 if sample_weight is None else X.dtype
+        dtype = np.int64
         if not hasattr(self, 'n_samples_seen_'):
             self.n_samples_seen_ = np.zeros(n_features, dtype=dtype)
         elif np.size(self.n_samples_seen_) == 1:
@@ -790,37 +773,37 @@ class StandardScaler(TransformerMixin, BaseEstimator):
                 raise ValueError(
                     "Cannot center sparse matrices: pass `with_mean=False` "
                     "instead. See docstring for motivation and alternatives.")
+
             sparse_constructor = (sparse.csr_matrix
                                   if X.format == 'csr' else sparse.csc_matrix)
+            counts_nan = sparse_constructor(
+                         (np.isnan(X.data), X.indices, X.indptr),
+                         shape=X.shape).sum(axis=0).A.ravel()
+
+            if not hasattr(self, 'n_samples_seen_'):
+                self.n_samples_seen_ = (
+                        X.shape[0] - counts_nan).astype(np.int64, copy=False)
 
             if self.with_std:
                 # First pass
                 if not hasattr(self, 'scale_'):
-                    self.mean_, self.var_, self.n_samples_seen_ = \
-                        mean_variance_axis(X, axis=0, weights=sample_weight,
-                                           return_sum_weights=True)
+                    self.mean_, self.var_ = mean_variance_axis(X, axis=0)
                 # Next passes
                 else:
                     self.mean_, self.var_, self.n_samples_seen_ = \
                         incr_mean_variance_axis(X, axis=0,
                                                 last_mean=self.mean_,
                                                 last_var=self.var_,
-                                                last_n=self.n_samples_seen_,
-                                                weights=sample_weight)
+                                                last_n=self.n_samples_seen_)
                 # We force the mean and variance to float64 for large arrays
                 # See https://github.com/scikit-learn/scikit-learn/pull/12338
                 self.mean_ = self.mean_.astype(np.float64, copy=False)
                 self.var_ = self.var_.astype(np.float64, copy=False)
             else:
-                self.mean_ = None  # as with_mean must be False for sparse
+                self.mean_ = None
                 self.var_ = None
-                weights = _check_sample_weight(sample_weight, X)
-                sum_weights_nan = weights @ sparse_constructor(
-                    (np.isnan(X.data), X.indices, X.indptr),
-                    shape=X.shape)
                 self.n_samples_seen_ += (
-                    (np.sum(weights) - sum_weights_nan).astype(dtype)
-                )
+                    X.shape[0] - counts_nan).astype(np.int64)
         else:
             # First pass
             if not hasattr(self, 'scale_'):
@@ -834,13 +817,6 @@ class StandardScaler(TransformerMixin, BaseEstimator):
                 self.mean_ = None
                 self.var_ = None
                 self.n_samples_seen_ += X.shape[0] - np.isnan(X).sum(axis=0)
-
-            elif sample_weight is not None:
-                self.mean_, self.var_, self.n_samples_seen_ = \
-                    _incremental_weighted_mean_and_var(X, sample_weight,
-                                                       self.mean_,
-                                                       self.var_,
-                                                       self.n_samples_seen_)
             else:
                 self.mean_, self.var_, self.n_samples_seen_ = \
                     _incremental_mean_and_var(X, self.mean_, self.var_,
