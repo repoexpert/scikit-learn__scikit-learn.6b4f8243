@@ -273,34 +273,6 @@ class _VectorizerMixin:
                 ngrams_append(text_document[i: i + n])
         return ngrams
 
-    def _char_wb_ngrams(self, text_document):
-        """Whitespace sensitive char-n-gram tokenization.
-
-        Tokenize text_document into a sequence of character n-grams
-        operating only inside word boundaries. n-grams at the edges
-        of words are padded with space."""
-        # normalize white spaces
-        text_document = self._white_spaces.sub(" ", text_document)
-
-        min_n, max_n = self.ngram_range
-        ngrams = []
-
-        # bind method outside of loop to reduce overhead
-        ngrams_append = ngrams.append
-
-        for w in text_document.split():
-            w = ' ' + w + ' '
-            w_len = len(w)
-            for n in range(min_n, max_n + 1):
-                offset = 0
-                ngrams_append(w[offset:offset + n])
-                while offset + n < w_len:
-                    offset += 1
-                    ngrams_append(w[offset:offset + n])
-                if offset == 0:   # count a short word (w_len < n) only once
-                    break
-        return ngrams
-
     def build_preprocessor(self):
         """Return a function to preprocess the text before tokenization.
 
@@ -416,11 +388,6 @@ class _VectorizerMixin:
 
         if self.analyzer == 'char':
             return partial(_analyze, ngrams=self._char_ngrams,
-                           preprocessor=preprocess, decoder=self.decode)
-
-        elif self.analyzer == 'char_wb':
-
-            return partial(_analyze, ngrams=self._char_wb_ngrams,
                            preprocessor=preprocess, decoder=self.decode)
 
         elif self.analyzer == 'word':
@@ -624,10 +591,8 @@ class HashingVectorizer(TransformerMixin, _VectorizerMixin, BaseEstimator):
         only bigrams.
         Only applies if ``analyzer is not callable``.
 
-    analyzer : {'word', 'char', 'char_wb'} or callable, default='word'
+    analyzer : {'word', 'char'} or callable, default='word'
         Whether the feature should be made of word or character n-grams.
-        Option 'char_wb' creates character n-grams only from text inside
-        word boundaries; n-grams at the edges of words are padded with space.
 
         If a callable is passed it is used to extract the sequence of features
         out of the raw, unprocessed input.
@@ -895,11 +860,9 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
         unigrams and bigrams, and ``(2, 2)`` means only bigrams.
         Only applies if ``analyzer is not callable``.
 
-    analyzer : {'word', 'char', 'char_wb'} or callable, default='word'
+    analyzer : {'word', 'char'} or callable, default='word'
         Whether the feature should be made of word n-gram or character
         n-grams.
-        Option 'char_wb' creates character n-grams only from text inside
-        word boundaries; n-grams at the edges of words are padded with space.
 
         If a callable is passed it is used to extract the sequence of features
         out of the raw, unprocessed input.
@@ -1576,10 +1539,8 @@ class TfidfVectorizer(CountVectorizer):
         preprocessing and n-grams generation steps.
         Only applies if ``analyzer == 'word'``.
 
-    analyzer : {'word', 'char', 'char_wb'} or callable, default='word'
+    analyzer : {'word', 'char'} or callable, default='word'
         Whether the feature should be made of word or character n-grams.
-        Option 'char_wb' creates character n-grams only from text inside
-        word boundaries; n-grams at the edges of words are padded with space.
 
         If a callable is passed it is used to extract the sequence of features
         out of the raw, unprocessed input.
