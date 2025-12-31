@@ -1118,7 +1118,7 @@ class _RidgeGCV(LinearModel):
                  fit_intercept=True, normalize=False,
                  scoring=None, copy_X=True,
                  gcv_mode=None, store_cv_values=False,
-                 is_clf=False, alpha_per_target=False):
+                 is_clf=False):
         self.alphas = np.asarray(alphas)
         self.fit_intercept = fit_intercept
         self.normalize = normalize
@@ -1127,7 +1127,6 @@ class _RidgeGCV(LinearModel):
         self.gcv_mode = gcv_mode
         self.store_cv_values = store_cv_values
         self.is_clf = is_clf
-        self.alpha_per_target = alpha_per_target
 
     @staticmethod
     def _decomp_diag(v_prime, Q):
@@ -1455,11 +1454,6 @@ class _RidgeGCV(LinearModel):
                                    dtype=[np.float64],
                                    multi_output=True, y_numeric=True)
 
-        # alpha_per_target cannot be used in classifier mode. All subclasses
-        # of _RidgeGCV that are classifiers keep alpha_per_target at its
-        # default value: False, so the condition below should never happen.
-        assert not (self.is_clf and self.alpha_per_target)
-
         if sample_weight is not None:
             sample_weight = _check_sample_weight(sample_weight, X,
                                                  dtype=X.dtype)
@@ -1500,23 +1494,19 @@ class _RidgeGCV(LinearModel):
         error = scorer is None
 
         n_y = 1 if len(y.shape) == 1 else y.shape[1]
-        n_alphas = 1 if np.ndim(self.alphas) == 0 else len(self.alphas)
 
         if self.store_cv_values:
             self.cv_values_ = np.empty(
-                (n_samples * n_y, n_alphas), dtype=X.dtype)
+                (n_samples * n_y, len(self.alphas)), dtype=X.dtype)
 
         best_coef, best_score, best_alpha = None, None, None
 
-        for i, alpha in enumerate(np.atleast_1d(self.alphas)):
+        for i, alpha in enumerate(self.alphas):
             G_inverse_diag, c = solve(
                 float(alpha), y, sqrt_sw, X_mean, *decomposition)
             if error:
                 squared_errors = (c / G_inverse_diag) ** 2
-                if self.alpha_per_target:
-                    alpha_score = -squared_errors.mean(axis=0)
-                else:
-                    alpha_score = -squared_errors.mean()
+                alpha_score = -squared_errors.mean()
                 if self.store_cv_values:
                     self.cv_values_[:, i] = squared_errors.ravel()
             else:
@@ -1528,40 +1518,15 @@ class _RidgeGCV(LinearModel):
                     identity_estimator = _IdentityClassifier(
                         classes=np.arange(n_y)
                     )
-                    alpha_score = scorer(identity_estimator,
-                                         predictions, y.argmax(axis=1))
+                    predictions_, y_ = predictions, y.argmax(axis=1)
                 else:
                     identity_estimator = _IdentityRegressor()
-                    if self.alpha_per_target:
-                        alpha_score = np.array([
-                            scorer(identity_estimator,
-                                   predictions[:, j], y[:, j])
-                            for j in range(n_y)
-                        ])
-                    else:
-                        alpha_score = scorer(identity_estimator,
-                                             predictions.ravel(), y.ravel())
+                    predictions_, y_ = predictions.ravel(), y.ravel()
 
-            # Keep track of the best model
-            if best_score is None:
-                # initialize
-                if self.alpha_per_target and n_y > 1:
-                    best_coef = c
-                    best_score = np.atleast_1d(alpha_score)
-                    best_alpha = np.full(n_y, alpha)
-                else:
-                    best_coef = c
-                    best_score = alpha_score
-                    best_alpha = alpha
-            else:
-                # update
-                if self.alpha_per_target and n_y > 1:
-                    to_update = alpha_score > best_score
-                    best_coef[:, to_update] = c[:, to_update]
-                    best_score[to_update] = alpha_score[to_update]
-                    best_alpha[to_update] = alpha
-                elif alpha_score > best_score:
-                    best_coef, best_score, best_alpha = c, alpha_score, alpha
+                alpha_score = scorer(identity_estimator, predictions_, y_)
+
+            if (best_score is None) or (alpha_score > best_score):
+                best_coef, best_score, best_alpha = c, alpha_score, alpha
 
         self.alpha_ = best_alpha
         self.best_score_ = best_score
@@ -1573,9 +1538,9 @@ class _RidgeGCV(LinearModel):
 
         if self.store_cv_values:
             if len(y.shape) == 1:
-                cv_values_shape = n_samples, n_alphas
+                cv_values_shape = n_samples, len(self.alphas)
             else:
-                cv_values_shape = n_samples, n_y, n_alphas
+                cv_values_shape = n_samples, n_y, len(self.alphas)
             self.cv_values_ = self.cv_values_.reshape(cv_values_shape)
 
         return self
@@ -1585,8 +1550,8 @@ class _BaseRidgeCV(LinearModel):
     @_deprecate_positional_args
     def __init__(self, alphas=(0.1, 1.0, 10.0), *,
                  fit_intercept=True, normalize=False, scoring=None,
-                 cv=None, gcv_mode=None, store_cv_values=False,
-                 alpha_per_target=False):
+                 cv=None, gcv_mode=None,
+                 store_cv_values=False):
         self.alphas = np.asarray(alphas)
         self.fit_intercept = fit_intercept
         self.normalize = normalize
@@ -1594,7 +1559,6 @@ class _BaseRidgeCV(LinearModel):
         self.cv = cv
         self.gcv_mode = gcv_mode
         self.store_cv_values = store_cv_values
-        self.alpha_per_target = alpha_per_target
 
     def fit(self, X, y, sample_weight=None):
         """Fit Ridge regression model with cv.
@@ -1632,8 +1596,7 @@ class _BaseRidgeCV(LinearModel):
                                   scoring=self.scoring,
                                   gcv_mode=self.gcv_mode,
                                   store_cv_values=self.store_cv_values,
-                                  is_clf=is_classifier(self),
-                                  alpha_per_target=self.alpha_per_target)
+                                  is_clf=is_classifier(self))
             estimator.fit(X, y, sample_weight=sample_weight)
             self.alpha_ = estimator.alpha_
             self.best_score_ = estimator.best_score_
@@ -1641,11 +1604,8 @@ class _BaseRidgeCV(LinearModel):
                 self.cv_values_ = estimator.cv_values_
         else:
             if self.store_cv_values:
-                raise ValueError("cv!=None and store_cv_values=True"
-                                 " are incompatible")
-            if self.alpha_per_target:
-                raise ValueError("cv!=None and alpha_per_target=True"
-                                 " are incompatible")
+                raise ValueError("cv!=None and store_cv_values=True "
+                                 "are incompatible")
             parameters = {'alpha': self.alphas}
             solver = 'sparse_cg' if sparse.issparse(X) else 'auto'
             model = RidgeClassifier if is_classifier(self) else Ridge
@@ -1670,7 +1630,7 @@ class RidgeCV(MultiOutputMixin, RegressorMixin, _BaseRidgeCV):
 
     See glossary entry for :term:`cross-validation estimator`.
 
-    By default, it performs Leave-One-Out Cross-Validation, which is a form of
+    By default, it performs Generalized Cross-Validation, which is a form of
     efficient Leave-One-Out cross-validation.
 
     Read more in the :ref:`User Guide <ridge_regression>`.
@@ -1740,25 +1700,16 @@ class RidgeCV(MultiOutputMixin, RegressorMixin, _BaseRidgeCV):
         Flag indicating if the cross-validation values corresponding to
         each alpha should be stored in the ``cv_values_`` attribute (see
         below). This flag is only compatible with ``cv=None`` (i.e. using
-        Leave-One-Out Cross-Validation).
-
-    alpha_per_target : bool, default=False
-        Flag indicating whether to optimize the alpha value (picked from the
-        `alphas` parameter list) for each target separately (for multi-output
-        settings: multiple prediction targets). When set to `True`, after
-        fitting, the `alpha_` attribute will contain a value for each target.
-        When set to `False`, a single alpha is used for all targets.
-
-        .. versionadded:: 0.24
+        Generalized Cross-Validation).
 
     Attributes
     ----------
     cv_values_ : ndarray of shape (n_samples, n_alphas) or \
         shape (n_samples, n_targets, n_alphas), optional
-        Cross-validation values for each alpha (only available if
-        ``store_cv_values=True`` and ``cv=None``). After ``fit()`` has been
-        called, this attribute will contain the mean squared errors
-        (by default) or the values of the ``{loss,score}_func`` function
+        Cross-validation values for each alpha (only available if \
+        ``store_cv_values=True`` and ``cv=None``). After ``fit()`` has been \
+        called, this attribute will contain the mean squared errors \
+        (by default) or the values of the ``{loss,score}_func`` function \
         (if provided in the constructor).
 
     coef_ : ndarray of shape (n_features) or (n_targets, n_features)
@@ -1768,13 +1719,11 @@ class RidgeCV(MultiOutputMixin, RegressorMixin, _BaseRidgeCV):
         Independent term in decision function. Set to 0.0 if
         ``fit_intercept = False``.
 
-    alpha_ : float or ndarray of shape (n_targets,)
-        Estimated regularization parameter, or, if ``alpha_per_target=True``,
-        the estimated regularization parameter for each target.
+    alpha_ : float
+        Estimated regularization parameter.
 
-    best_score_ : float or ndarray of shape (n_targets,)
-        Score of base estimator with best alpha, or, if
-        ``alpha_per_target=True``, a score for each target.
+    best_score_ : float
+        Score of base estimator with best alpha.
 
         .. versionadded:: 0.23
 
