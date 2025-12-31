@@ -80,7 +80,7 @@ def _deprecate_positional_args(func=None, *, version="1.0 (renaming of 0.25)"):
     return _inner_deprecate_positional_args
 
 
-def _assert_all_finite(X, allow_nan=False, msg_dtype=None):
+def _assert_all_finite(X, msg_dtype=None):
     """Like assert_all_finite, but only for ndarray."""
     # validation is also imported in extmath
     from .extmath import _safe_accumulator_op
@@ -92,36 +92,21 @@ def _assert_all_finite(X, allow_nan=False, msg_dtype=None):
     # everything is finite; fall back to O(n) space np.isfinite to prevent
     # false positives from overflow in sum method. The sum is also calculated
     # safely to reduce dtype induced overflows.
-    is_float = X.dtype.kind in 'fc'
-    if is_float and (np.isfinite(_safe_accumulator_op(np.sum, X))):
-        pass
-    elif is_float:
-        msg_err = "Input contains {} or a value too large for {!r}."
-        if (allow_nan and np.isinf(X).any() or
-                not allow_nan and not np.isfinite(X).all()):
-            type_err = 'infinity' if allow_nan else 'NaN, infinity'
-            raise ValueError(
-                    msg_err.format
-                    (type_err,
-                     msg_dtype if msg_dtype is not None else X.dtype)
-            )
-    # for object dtype data, we only check for NaNs (GH-13254)
-    elif X.dtype == np.dtype('object') and not allow_nan:
-        if _object_dtype_isnan(X).any():
-            raise ValueError("Input contains NaN")
+    if (X.dtype.char in np.typecodes['AllFloat'] and not np.isfinite(X.sum())
+            and not np.isfinite(X).all()):
+        raise ValueError("Input contains NaN, infinity"
+                         " or a value too large for %r." % X.dtype)
 
 
 @_deprecate_positional_args
-def assert_all_finite(X, *, allow_nan=False):
+def assert_all_finite(X):
     """Throw a ValueError if X contains NaN or infinity.
 
     Parameters
     ----------
     X : {ndarray, sparse matrix}
-
-    allow_nan : bool, default=False
     """
-    _assert_all_finite(X.data if sp.issparse(X) else X, allow_nan)
+    _assert_all_finite(X.data if sp.issparse(X) else X)
 
 
 @_deprecate_positional_args
@@ -140,20 +125,8 @@ def as_float_array(X, *, copy=True, force_all_finite=True):
         If True, a copy of X will be created. If False, a copy may still be
         returned if X's dtype is not a floating point type.
 
-    force_all_finite : bool or 'allow-nan', default=True
-        Whether to raise an error on np.inf, np.nan, pd.NA in X. The
-        possibilities are:
-
-        - True: Force all values of X to be finite.
-        - False: accepts np.inf, np.nan, pd.NA in X.
-        - 'allow-nan': accepts only np.nan and pd.NA values in X. Values cannot
-          be infinite.
-
-        .. versionadded:: 0.20
-           ``force_all_finite`` accepts the string ``'allow-nan'``.
-
-        .. versionchanged:: 0.23
-           Accepts `pd.NA` and converts it into `np.nan`
+    force_all_finite : boolean (default=True)
+        Whether to raise an error on np.inf and np.nan in X.
 
     Returns
     -------
@@ -325,20 +298,8 @@ def _ensure_sparse_format(spmatrix, accept_sparse, dtype, copy,
         Whether a forced copy will be triggered. If copy=False, a copy might
         be triggered by a conversion.
 
-    force_all_finite : bool or 'allow-nan'
-        Whether to raise an error on np.inf, np.nan, pd.NA in X. The
-        possibilities are:
-
-        - True: Force all values of X to be finite.
-        - False: accepts np.inf, np.nan, pd.NA in X.
-        - 'allow-nan': accepts only np.nan and pd.NA values in X. Values cannot
-          be infinite.
-
-        .. versionadded:: 0.20
-           ``force_all_finite`` accepts the string ``'allow-nan'``.
-
-        .. versionchanged:: 0.23
-           Accepts `pd.NA` and converts it into `np.nan`
+    force_all_finite : boolean
+        Whether to raise an error on np.inf and np.nan in X.
 
     Returns
     -------
@@ -388,8 +349,7 @@ def _ensure_sparse_format(spmatrix, accept_sparse, dtype, copy,
             warnings.warn("Can't check %s sparse matrix for nan or inf."
                           % spmatrix.format, stacklevel=2)
         else:
-            _assert_all_finite(spmatrix.data,
-                               allow_nan=force_all_finite == 'allow-nan')
+            _assert_all_finite(spmatrix.data)
 
     return spmatrix
 
@@ -449,20 +409,8 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True,
         Whether a forced copy will be triggered. If copy=False, a copy might
         be triggered by a conversion.
 
-    force_all_finite : bool or 'allow-nan', default=True
-        Whether to raise an error on np.inf, np.nan, pd.NA in array. The
-        possibilities are:
-
-        - True: Force all values of array to be finite.
-        - False: accepts np.inf, np.nan, pd.NA in array.
-        - 'allow-nan': accepts only np.nan and pd.NA values in array. Values
-          cannot be infinite.
-
-        .. versionadded:: 0.20
-           ``force_all_finite`` accepts the string ``'allow-nan'``.
-
-        .. versionchanged:: 0.23
-           Accepts `pd.NA` and converts it into `np.nan`
+    force_all_finite : boolean (default=True)
+        Whether to raise an error on np.inf and np.nan in X.
 
     ensure_2d : bool, default=True
         Whether to raise a value error if array is not 2D.
@@ -660,8 +608,7 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True,
                              % (array.ndim, estimator_name))
 
         if force_all_finite:
-            _assert_all_finite(array,
-                               allow_nan=force_all_finite == 'allow-nan')
+            _assert_all_finite(array)
 
     if ensure_min_samples > 0:
         n_samples = _num_samples(array)
@@ -754,21 +701,9 @@ def check_X_y(X, y, accept_sparse=False, *, accept_large_sparse=True,
         Whether a forced copy will be triggered. If copy=False, a copy might
         be triggered by a conversion.
 
-    force_all_finite : bool or 'allow-nan', default=True
-        Whether to raise an error on np.inf, np.nan, pd.NA in X. This parameter
+    force_all_finite : boolean (default=True)
+        Whether to raise an error on np.inf and np.nan in X. This parameter
         does not influence whether y can have np.inf, np.nan, pd.NA values.
-        The possibilities are:
-
-        - True: Force all values of X to be finite.
-        - False: accepts np.inf, np.nan, pd.NA in X.
-        - 'allow-nan': accepts only np.nan or pd.NA values in X. Values cannot
-          be infinite.
-
-        .. versionadded:: 0.20
-           ``force_all_finite`` accepts the string ``'allow-nan'``.
-
-        .. versionchanged:: 0.23
-           Accepts `pd.NA` and converts it into `np.nan`
 
     ensure_2d : bool, default=True
         Whether to raise a value error if X is not 2D.
