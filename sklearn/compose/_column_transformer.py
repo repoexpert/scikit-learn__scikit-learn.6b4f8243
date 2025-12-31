@@ -6,7 +6,6 @@ different columns.
 # Author: Andreas Mueller
 #         Joris Van den Bossche
 # License: BSD
-from itertools import chain
 
 import numpy as np
 from scipy import sparse
@@ -75,7 +74,7 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
             above. To select multiple columns by name or dtype, you can use
             :obj:`make_column_selector`.
 
-    remainder : {'drop', 'passthrough'} or estimator, default='drop'
+    remainder : {'drop', 'passthrough'}, default='drop'
         By default, only the specified columns in `transformers` are
         transformed and combined in the output, and the non-specified
         columns are dropped. (default of ``'drop'``).
@@ -83,11 +82,9 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
         were not specified in `transformers` will be automatically passed
         through. This subset of columns is concatenated with the output of
         the transformers.
-        By setting ``remainder`` to be an estimator, the remaining
-        non-specified columns will use the ``remainder`` estimator. The
-        estimator must support :term:`fit` and :term:`transform`.
-        Note that using this feature requires that the DataFrame columns
-        input at :term:`fit` and :term:`transform` have identical order.
+        By using ``remainder='drop'``, only the specified columns in
+        `transformers` are transformed and combined in the output, and the
+        non-specified columns are dropped.
 
     sparse_threshold : float, default=0.3
         If the output of the different transformers contains sparse matrices,
@@ -115,15 +112,7 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
     ----------
     transformers_ : list
         The collection of fitted transformers as tuples of
-        (name, fitted_transformer, column). `fitted_transformer` can be an
-        estimator, 'drop', or 'passthrough'. In case there were no columns
-        selected, this will be the unfitted transformer.
-        If there are remaining columns, the final element is a tuple of the
-        form:
-        ('remainder', transformer, remaining_columns) corresponding to the
-        ``remainder`` parameter. If there are remaining columns, then
-        ``len(transformers_)==len(transformers)+1``, otherwise
-        ``len(transformers_)==len(transformers)``.
+        (name, fitted_transformer, column).
 
     named_transformers_ : :class:`~sklearn.utils.Bunch`
         Read-only attribute to access any transformer by given name.
@@ -693,7 +682,7 @@ def make_column_transformer(*transformers,
             above. To select multiple columns by name or dtype, you can use
             :obj:`make_column_selector`.
 
-    remainder : {'drop', 'passthrough'} or estimator, default='drop'
+    remainder : {'drop', 'passthrough'}, default='drop'
         By default, only the specified columns in `transformers` are
         transformed and combined in the output, and the non-specified
         columns are dropped. (default of ``'drop'``).
@@ -701,9 +690,9 @@ def make_column_transformer(*transformers,
         were not specified in `transformers` will be automatically passed
         through. This subset of columns is concatenated with the output of
         the transformers.
-        By setting ``remainder`` to be an estimator, the remaining
-        non-specified columns will use the ``remainder`` estimator. The
-        estimator must support :term:`fit` and :term:`transform`.
+        By using ``remainder='drop'``, only the specified columns in
+        `transformers` are transformed and combined in the output, and the
+        non-specified columns are dropped.
 
     sparse_threshold : float, default=0.3
         If the transformed output consists of a mix of sparse and dense data,
