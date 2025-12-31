@@ -11,7 +11,7 @@ from ..utils import check_array, is_scalar_nan
 from ..utils.validation import check_is_fitted
 from ..utils.validation import _deprecate_positional_args
 
-from ..utils._encode import _encode, _check_unknown, _unique
+from sklearn.preprocessing._label import LabelEncoder
 
 
 __all__ = [
@@ -81,33 +81,28 @@ class _BaseEncoder(TransformerMixin, BaseEstimator):
             if len(self.categories) != n_features:
                 raise ValueError("Shape mismatch: if categories is an array,"
                                  " it has to be of shape (n_features,).")
+            for cats in self.categories:
+                if not np.all(np.sort(cats) == np.array(cats)):
+                    raise ValueError("Unsorted categories are not yet "
+                                     "supported")
 
-        self.categories_ = []
+        self._label_encoders_ = [LabelEncoder() for _ in range(n_features)]
 
         for i in range(n_features):
+            le = self._label_encoders_[i]
             Xi = X_list[i]
             if self.categories == 'auto':
-                cats = _unique(Xi)
+                le.fit(Xi)
             else:
-                cats = np.array(self.categories[i], dtype=Xi.dtype)
-                if Xi.dtype.kind not in 'OU':
-                    sorted_cats = np.sort(cats)
-                    error_msg = ("Unsorted categories are not "
-                                 "supported for numerical categories")
-                    # if there are nans, nan should be the last element
-                    stop_idx = -1 if np.isnan(sorted_cats[-1]) else None
-                    if (np.any(sorted_cats[:stop_idx] != cats[:stop_idx]) or
-                        (np.isnan(sorted_cats[-1]) and
-                         not np.isnan(sorted_cats[-1]))):
-                        raise ValueError(error_msg)
-
                 if handle_unknown == 'error':
-                    diff = _check_unknown(Xi, cats)
-                    if diff:
+                    valid_mask = np.in1d(Xi, self.categories[i])
+                    if not np.all(valid_mask):
+                        diff = np.unique(Xi[~valid_mask])
                         msg = ("Found unknown categories {0} in column {1}"
                                " during fit".format(diff, i))
                         raise ValueError(msg)
-            self.categories_.append(cats)
+                le.classes_ = np.array(self.categories[i], dtype=Xi.dtype)
+        self.categories_ = [le.classes_ for le in self._label_encoders_]
 
     def _transform(self, X, handle_unknown='error', force_all_finite=True):
         X_list, n_samples, n_features = self._check_X(
@@ -126,11 +121,11 @@ class _BaseEncoder(TransformerMixin, BaseEstimator):
 
         for i in range(n_features):
             Xi = X_list[i]
-            diff, valid_mask = _check_unknown(Xi, self.categories_[i],
-                                              return_mask=True)
+            valid_mask = np.in1d(Xi, self.categories_[i])
 
             if not np.all(valid_mask):
                 if handle_unknown == 'error':
+                    diff = np.unique(Xi[~valid_mask])
                     msg = ("Found unknown categories {0} in column {1}"
                            " during transform".format(diff, i))
                     raise ValueError(msg)
@@ -148,10 +143,7 @@ class _BaseEncoder(TransformerMixin, BaseEstimator):
                         Xi = Xi.copy()
 
                     Xi[~valid_mask] = self.categories_[i][0]
-            # We use check_unknown=False, since _check_unknown was
-            # already called above.
-            X_int[:, i] = _encode(Xi, uniques=self.categories_[i],
-                                  check_unknown=False)
+            X_int[:, i] = self._label_encoders_[i].transform(Xi)
 
         return X_int, X_mask
 
@@ -191,9 +183,8 @@ class OneHotEncoder(_BaseEncoder):
 
         - 'auto' : Determine categories automatically from the training data.
         - list : ``categories[i]`` holds the categories expected in the ith
-          column. The passed categories should not mix strings and numeric
-          values within a single feature, and should be sorted in case of
-          numeric values.
+          column. The passed categories must be sorted and should not mix
+          strings and numeric values.
 
         The used categories can be found in the ``categories_`` attribute.
 
@@ -655,8 +646,8 @@ class OrdinalEncoder(_BaseEncoder):
 
         - 'auto' : Determine categories automatically from the training data.
         - list : ``categories[i]`` holds the categories expected in the ith
-          column. The passed categories should not mix strings and numeric
-          values, and should be sorted in case of numeric values.
+          column. The passed categories must be sorted and should not mix
+          strings and numeric values.
 
         The used categories can be found in the ``categories_`` attribute.
 
