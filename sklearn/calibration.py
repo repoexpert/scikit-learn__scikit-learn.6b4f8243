@@ -785,8 +785,7 @@ class _SigmoidCalibration(RegressorMixin, BaseEstimator):
 
 
 @_deprecate_positional_args
-def calibration_curve(y_true, y_prob, *, normalize=False, n_bins=5,
-                      strategy='uniform'):
+def calibration_curve(y_true, y_prob, *, normalize=False, n_bins=5):
     """Compute true and predicted probabilities for a calibration curve.
 
     The method assumes the inputs come from a binary classifier, and
@@ -814,14 +813,6 @@ def calibration_curve(y_true, y_prob, *, normalize=False, n_bins=5,
         requires more data. Bins with no samples (i.e. without
         corresponding values in `y_prob`) will not be returned, thus the
         returned arrays may have less than `n_bins` values.
-
-    strategy : {'uniform', 'quantile'}, default='uniform'
-        Strategy used to define the widths of the bins.
-
-        uniform
-            The bins have identical widths.
-        quantile
-            The bins have the same number of samples and depend on `y_prob`.
 
     Returns
     -------
@@ -867,15 +858,7 @@ def calibration_curve(y_true, y_prob, *, normalize=False, n_bins=5,
                          "Provided labels %s." % labels)
     y_true = label_binarize(y_true, classes=labels)[:, 0]
 
-    if strategy == 'quantile':  # Determine bin edges by distribution of data
-        quantiles = np.linspace(0, 1, n_bins + 1)
-        bins = np.percentile(y_prob, quantiles * 100)
-        bins[-1] = bins[-1] + 1e-8
-    elif strategy == 'uniform':
-        bins = np.linspace(0., 1. + 1e-8, n_bins + 1)
-    else:
-        raise ValueError("Invalid entry to 'strategy' input. Strategy "
-                         "must be either 'quantile' or 'uniform'.")
+    bins = np.linspace(0., 1. + 1e-8, n_bins + 1)
 
     binids = np.digitize(y_prob, bins) - 1
 
