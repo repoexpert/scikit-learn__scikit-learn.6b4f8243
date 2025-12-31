@@ -104,7 +104,7 @@ def _changed_params(estimator):
            v.__class__ != init_params[k].__class__):
             return True
         # Use repr as a last resort. It may be expensive.
-        if (repr(v) != repr(init_params[k]) and
+        if (v != init_params[k] and
            not (is_scalar_nan(init_params[k]) and is_scalar_nan(v))):
             return True
         return False
