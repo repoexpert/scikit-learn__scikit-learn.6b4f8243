@@ -492,7 +492,7 @@ def _euclidean_distances_upcast(X, XX=None, Y=None, YY=None, batch_size=None):
         maxmem = max(
             ((x_density * n_samples_X + y_density * n_samples_Y) * n_features
              + (x_density * n_samples_X * y_density * n_samples_Y)) / 10,
-            10 * 2 ** 17)
+            10 * 2**17)
 
         # The increase amount of memory in 8-byte blocks is:
         # - x_density * batch_size * n_features (copy of chunk of X)
@@ -501,7 +501,7 @@ def _euclidean_distances_upcast(X, XX=None, Y=None, YY=None, batch_size=None):
         # Hence x² + (xd+yd)kx = M, where x=batch_size, k=n_features, M=maxmem
         #                                 xd=x_density and yd=y_density
         tmp = (x_density + y_density) * n_features
-        batch_size = (-tmp + np.sqrt(tmp ** 2 + 4 * maxmem)) / 2
+        batch_size = (-tmp + np.sqrt(tmp**2 + 4 * maxmem)) / 2
         batch_size = max(int(batch_size), 1)
 
     x_batches = gen_batches(n_samples_X, batch_size)
@@ -1100,7 +1100,7 @@ def sigmoid_kernel(X, Y=None, gamma=None, coef0=1):
     K = safe_sparse_dot(X, Y.T, dense_output=True)
     K *= gamma
     K += coef0
-    np.tanh(K, K)  # compute tanh in-place
+    np.tanh(K, K)   # compute tanh in-place
     return K
 
 
@@ -1133,7 +1133,7 @@ def rbf_kernel(X, Y=None, gamma=None):
 
     K = euclidean_distances(X, Y, squared=True)
     K *= -gamma
-    np.exp(K, K)  # exponentiate K in-place
+    np.exp(K, K)    # exponentiate K in-place
     return K
 
 
@@ -1167,7 +1167,7 @@ def laplacian_kernel(X, Y=None, gamma=None):
         gamma = 1.0 / X.shape[1]
 
     K = -gamma * manhattan_distances(X, Y)
-    np.exp(K, K)  # exponentiate K in-place
+    np.exp(K, K)    # exponentiate K in-place
     return K
 
 
@@ -1382,14 +1382,13 @@ def _parallel_pairwise(X, Y, func, n_jobs, **kwds):
 
     if Y is None:
         Y = X
-    X, Y, dtype = _return_float_dtype(X, Y)
 
     if effective_n_jobs(n_jobs) == 1:
         return func(X, Y, **kwds)
 
     # enforce a threading backend to prevent data communication overhead
     fd = delayed(_dist_wrapper)
-    ret = np.empty((X.shape[0], Y.shape[0]), dtype=dtype, order='F')
+    ret = np.empty((X.shape[0], Y.shape[0]), dtype=X.dtype, order='F')
     Parallel(backend="threading", n_jobs=n_jobs)(
         fd(func, ret, s, X, Y[s], **kwds)
         for s in gen_even_slices(_num_samples(Y), effective_n_jobs(n_jobs)))
@@ -1799,8 +1798,7 @@ def pairwise_distances(X, Y=None, metric="euclidean", *, n_jobs=None,
 
         dtype = bool if metric in PAIRWISE_BOOLEAN_FUNCTIONS else None
 
-        if (dtype == bool and
-                (X.dtype != bool or (Y is not None and Y.dtype != bool))):
+        if dtype == bool and (X.dtype != bool or Y.dtype != bool):
             msg = "Data was converted to boolean for metric %s" % metric
             warnings.warn(msg, DataConversionWarning)
 
@@ -1831,6 +1829,7 @@ PAIRWISE_BOOLEAN_FUNCTIONS = [
     'sokalsneath',
     'yule',
 ]
+
 
 # Helper functions - distance
 PAIRWISE_KERNEL_FUNCTIONS = {

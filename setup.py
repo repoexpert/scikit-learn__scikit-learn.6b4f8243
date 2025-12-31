@@ -19,17 +19,21 @@ import traceback
 import importlib
 try:
     import builtins
+    # This is a bit (!) hackish: we are setting a global variable so that the
+    # main sklearn __init__ can detect if it is being loaded by the setup
+    # routine, to avoid attempting to load components that aren't built yet:
+    # the numpy distutils extensions that are used by scikit-learn to
+    # recursively build the compiled extensions in sub-packages is based on the
+    # Python import machinery.
+    builtins.__SKLEARN_SETUP__ = True
 except ImportError:
-    # Python 2 compat: just to be able to declare that Python >=3.6 is needed.
-    import __builtin__ as builtins
+    # Python 2 is not support but we will raise an explicit error message next.
+    pass
 
-# This is a bit (!) hackish: we are setting a global variable so that the
-# main sklearn __init__ can detect if it is being loaded by the setup
-# routine, to avoid attempting to load components that aren't built yet:
-# the numpy distutils extensions that are used by scikit-learn to
-# recursively build the compiled extensions in sub-packages is based on the
-# Python import machinery.
-builtins.__SKLEARN_SETUP__ = True
+if sys.version_info < (3, 5):
+    raise RuntimeError("Scikit-learn requires Python 3.5 or later. The current"
+                       " Python version is %s installed in %s."
+                       % (platform.python_version(), sys.executable))
 
 
 DISTNAME = 'scikit-learn'
@@ -106,47 +110,27 @@ class CleanCommand(Clean):
                     shutil.rmtree(os.path.join(dirpath, dirname))
 
 
-cmdclass = {'clean': CleanCommand, 'sdist': sdist}
-
-# Custom build_ext command to set OpenMP compile flags depending on os and
-# compiler. Also makes it possible to set the parallelism level via
-# and environment variable (useful for the wheel building CI).
+# custom build_ext command to set OpenMP compile flags depending on os and
+# compiler
 # build_ext has to be imported after setuptools
-try:
-    from numpy.distutils.command.build_ext import build_ext  # noqa
+from numpy.distutils.command.build_ext import build_ext  # noqa
 
-    class build_ext_subclass(build_ext):
 
-        def finalize_options(self):
-            super().finalize_options()
-            if self.parallel is None:
-                # Do not override self.parallel if already defined by
-                # command-line flag (--parallel or -j)
+class build_ext_subclass(build_ext):
+    def build_extensions(self):
+        from sklearn._build_utils.openmp_helpers import get_openmp_flag
 
-                parallel = os.environ.get("SKLEARN_BUILD_PARALLEL")
-                if parallel:
-                    self.parallel = int(parallel)
-            if self.parallel:
-                print("setting parallel=%d " % self.parallel)
+        if not os.getenv('SKLEARN_NO_OPENMP'):
+            openmp_flag = get_openmp_flag(self.compiler)
 
-        def build_extensions(self):
-            from sklearn._build_utils.openmp_helpers import get_openmp_flag
+            for e in self.extensions:
+                e.extra_compile_args += openmp_flag
+                e.extra_link_args += openmp_flag
 
-            if sklearn._OPENMP_SUPPORTED:
-                openmp_flag = get_openmp_flag(self.compiler)
+        build_ext.build_extensions(self)
 
-                for e in self.extensions:
-                    e.extra_compile_args += openmp_flag
-                    e.extra_link_args += openmp_flag
 
-            build_ext.build_extensions(self)
-
-    cmdclass['build_ext'] = build_ext_subclass
-
-except ImportError:
-    # Numpy should not be a dependency just to be able to introspect
-    # that python 3.6 is required.
-    pass
+cmdclass = {'clean': CleanCommand, 'sdist': sdist, 'build_ext': build_ext_subclass}
 
 
 # Optional wheelhouse-uploader features
@@ -261,8 +245,10 @@ def setup_package():
                                   'Implementation :: PyPy')
                                  ],
                     cmdclass=cmdclass,
-                    python_requires=">=3.6",
-                    install_requires=min_deps.tag_to_packages['install'],
+                    install_requires=[
+                        'numpy>={}'.format(NUMPY_MIN_VERSION),
+                        'scipy>={}'.format(SCIPY_MIN_VERSION),
+                        'joblib>=0.11'],
                     package_data={'': ['*.pxd']},
                     **extra_setuptools_args)
 
@@ -283,15 +269,9 @@ def setup_package():
 
         metadata['version'] = VERSION
     else:
-        if sys.version_info < (3, 6):
-            raise RuntimeError(
-                "Scikit-learn requires Python 3.6 or later. The current"
-                " Python version is %s installed in %s."
-                % (platform.python_version(), sys.executable))
-
-        check_package_status('numpy', min_deps.NUMPY_MIN_VERSION)
-
-        check_package_status('scipy', min_deps.SCIPY_MIN_VERSION)
+        numpy_status = get_numpy_status()
+        numpy_req_str = "scikit-learn requires NumPy >= {}.\n".format(
+            NUMPY_MIN_VERSION)
 
         # These commands require the setup from numpy.distutils because they
         # may use numpy.distutils compiler classes.
