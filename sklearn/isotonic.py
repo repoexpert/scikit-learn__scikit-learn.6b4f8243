@@ -153,23 +153,8 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
         or decrease with `X`. 'auto' will decide based on the Spearman
         correlation estimate's sign.
 
-    out_of_bounds : {'nan', 'clip', 'raise'}, default='nan'
-        Handles how `X` values outside of the training domain are handled
-        during prediction.
-
-        - 'nan', predictions will be NaN.
-        - 'clip', predictions will be set to the value corresponding to
-          the nearest train interval endpoint.
-        - 'raise', a `ValueError` is raised.
-
     Attributes
     ----------
-    X_min_ : float
-        Minimum value of input array `X_` for left bound.
-
-    X_max_ : float
-        Maximum value of input array `X_` for right bound.
-
     X_thresholds_ : ndarray of shape (n_thresholds,)
         Unique ascending `X` values used to interpolate
         the y = f(X) monotonic function.
@@ -217,12 +202,10 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
     array([1.8628..., 3.7256...])
     """
     @_deprecate_positional_args
-    def __init__(self, *, y_min=None, y_max=None, increasing=True,
-                 out_of_bounds='nan'):
+    def __init__(self, *, y_min=None, y_max=None, increasing=True):
         self.y_min = y_min
         self.y_max = y_max
         self.increasing = increasing
-        self.out_of_bounds = out_of_bounds
 
     def _check_input_data_shape(self, X):
         if not (X.ndim == 1 or (X.ndim == 2 and X.shape[1] == 1)):
@@ -233,19 +216,12 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
     def _build_f(self, X, y):
         """Build the f_ interp1d function."""
 
-        # Handle the out_of_bounds argument by setting bounds_error
-        if self.out_of_bounds not in ["raise", "nan", "clip"]:
-            raise ValueError("The argument ``out_of_bounds`` must be in "
-                             "'nan', 'clip', 'raise'; got {0}"
-                             .format(self.out_of_bounds))
-
-        bounds_error = self.out_of_bounds == "raise"
         if len(y) == 1:
             # single y, constant prediction
             self.f_ = lambda x: y.repeat(x.shape)
         else:
             self.f_ = interpolate.interp1d(X, y, kind='linear',
-                                           bounds_error=bounds_error)
+                                           bounds_error=True)
 
     def _build_y(self, X, y, sample_weight, trim_duplicates=True):
         """Build the y_ IsotonicRegression."""
@@ -273,9 +249,6 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
         y = isotonic_regression(unique_y, sample_weight=unique_sample_weight,
                                 y_min=self.y_min, y_max=self.y_max,
                                 increasing=self.increasing_)
-
-        # Handle the left and right bounds on X
-        self.X_min_, self.X_max_ = np.min(X), np.max(X)
 
         if trim_duplicates:
             # Remove unnecessary points for faster prediction
@@ -367,15 +340,6 @@ class IsotonicRegression(RegressorMixin, TransformerMixin, BaseEstimator):
 
         self._check_input_data_shape(T)
         T = T.reshape(-1)  # use 1d view
-
-        # Handle the out_of_bounds argument by clipping if needed
-        if self.out_of_bounds not in ["raise", "nan", "clip"]:
-            raise ValueError("The argument ``out_of_bounds`` must be in "
-                             "'nan', 'clip', 'raise'; got {0}"
-                             .format(self.out_of_bounds))
-
-        if self.out_of_bounds == "clip":
-            T = np.clip(T, self.X_min_, self.X_max_)
 
         res = self.f_(T)
 
