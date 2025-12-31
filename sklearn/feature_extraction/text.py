@@ -359,43 +359,6 @@ class _VectorizerMixin:
         """
         return _check_stop_list(self.stop_words)
 
-    def _check_stop_words_consistency(self, stop_words, preprocess, tokenize):
-        """Check if stop words are consistent
-
-        Returns
-        -------
-        is_consistent : True if stop words are consistent with the preprocessor
-                        and tokenizer, False if they are not, None if the check
-                        was previously performed, "error" if it could not be
-                        performed (e.g. because of the use of a custom
-                        preprocessor / tokenizer)
-        """
-        if id(self.stop_words) == getattr(self, '_stop_words_id', None):
-            # Stop words are were previously validated
-            return None
-
-        # NB: stop_words is validated, unlike self.stop_words
-        try:
-            inconsistent = set()
-            for w in stop_words or ():
-                tokens = list(tokenize(preprocess(w)))
-                for token in tokens:
-                    if token not in stop_words:
-                        inconsistent.add(token)
-            self._stop_words_id = id(self.stop_words)
-
-            if inconsistent:
-                warnings.warn('Your stop_words may be inconsistent with '
-                              'your preprocessing. Tokenizing the stop '
-                              'words generated tokens %r not in '
-                              'stop_words.' % sorted(inconsistent))
-            return not inconsistent
-        except Exception:
-            # Failed to check stop words consistency (e.g. because a custom
-            # preprocessor or tokenizer was used)
-            self._stop_words_id = id(self.stop_words)
-            return 'error'
-
     def build_analyzer(self):
         """Return a callable that handles preprocessing, tokenization
         and n-grams generation.
@@ -426,11 +389,9 @@ class _VectorizerMixin:
         elif self.analyzer == 'word':
             stop_words = self.get_stop_words()
             tokenize = self.build_tokenizer()
-            self._check_stop_words_consistency(stop_words, preprocess,
-                                               tokenize)
-            return partial(_analyze, ngrams=self._word_ngrams,
-                           tokenizer=tokenize, preprocessor=preprocess,
-                           decoder=self.decode, stop_words=stop_words)
+
+            return lambda doc: self._word_ngrams(
+                tokenize(preprocess(self.decode(doc))), stop_words)
 
         else:
             raise ValueError('%s is not a valid tokenization scheme/analyzer' %
@@ -599,8 +560,6 @@ class HashingVectorizer(TransformerMixin, _VectorizerMixin, BaseEstimator):
 
     stop_words : string {'english'}, list, default=None
         If 'english', a built-in stop word list for English is used.
-        There are several known issues with 'english' and you should
-        consider an alternative (see :ref:`stop_words`).
 
         If a list, that list is assumed to contain stop words, all of which
         will be removed from the resulting tokens.
@@ -866,8 +825,6 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
 
     stop_words : string {'english'}, list, default=None
         If 'english', a built-in stop word list for English is used.
-        There are several known issues with 'english' and you should
-        consider an alternative (see :ref:`stop_words`).
 
         If a list, that list is assumed to contain stop words, all of which
         will be removed from the resulting tokens.
@@ -1594,8 +1551,6 @@ class TfidfVectorizer(CountVectorizer):
         If a string, it is passed to _check_stop_list and the appropriate stop
         list is returned. 'english' is currently the only supported string
         value.
-        There are several known issues with 'english' and you should
-        consider an alternative (see :ref:`stop_words`).
 
         If a list, that list is assumed to contain stop words, all of which
         will be removed from the resulting tokens.
