@@ -121,8 +121,7 @@ def mean_variance_axis(X, axis, weights=None, return_sum_weights=False):
 
 
 @_deprecate_positional_args
-def incr_mean_variance_axis(X, *, axis, last_mean, last_var, last_n,
-                            weights=None):
+def incr_mean_variance_axis(X, *, axis, last_mean, last_var, last_n):
     """Compute incremental mean and variance along an axis on a CSR or
     CSC matrix.
 
@@ -136,48 +135,29 @@ def incr_mean_variance_axis(X, *, axis, last_mean, last_var, last_n,
     X : CSR or CSC sparse matrix of shape (n_samples, n_features)
         Input data.
 
-    axis : {0, 1}
+    axis : int (either 0 or 1)
         Axis along which the axis should be computed.
 
-    last_mean : ndarray of shape (n_features,) or (n_samples,), dtype=floating
-        Array of means to update with the new data X.
-        Should be of shape (n_features,) if axis=0 or (n_samples,) if axis=1.
+    last_mean : float array with shape (n_features,)
+        Array of feature-wise means to update with the new data X.
 
-    last_var : ndarray of shape (n_features,) or (n_samples,), dtype=floating
-        Array of variances to update with the new data X.
-        Should be of shape (n_features,) if axis=0 or (n_samples,) if axis=1.
+    last_var : float array with shape (n_features,)
+        Array of feature-wise var to update with the new data X.
 
-    last_n : float or ndarray of shape (n_features,) or (n_samples,), \
-            dtype=floating
-        Sum of the weights seen so far, excluding the current weights
-        If not float, it should be of shape (n_samples,) if
-        axis=0 or (n_features,) if axis=1. If float it corresponds to
-        having same weights for all samples (or features).
-
-    weights : ndarray of shape (n_samples,) or (n_features,), default=None
-        If axis is set to 0 shape is (n_samples,) or
-        if axis is set to 1 shape is (n_features,).
-        If it is set to None, then samples are equally weighted.
-
-        .. versionadded:: 0.24
+    last_n : int with shape (n_features,)
+        Number of samples seen so far, excluded X.
 
     Returns
     -------
-    means : ndarray of shape (n_features,) or (n_samples,), dtype=floating
-        Updated feature-wise means if axis = 0 or
-        sample-wise means if axis = 1.
 
-    variances : ndarray of shape (n_features,) or (n_samples,), dtype=floating
-        Updated feature-wise variances if axis = 0 or
-        sample-wise variances if axis = 1.
+    means : float array with shape (n_features,)
+        Updated feature-wise means.
 
-    n : ndarray of shape (n_features,) or (n_samples,), dtype=integral
-        Updated number of seen samples per feature if axis=0
-        or number of seen features per sample if axis=1.
+    variances : float array with shape (n_features,)
+        Updated feature-wise variances.
 
-        If weights is not None, n is a sum of the weights of the seen
-        samples or features instead of the actual number of seen
-        samples or features.
+    n : int with shape (n_features,)
+        Updated number of seen samples.
 
     Notes
     -----
@@ -185,38 +165,22 @@ def incr_mean_variance_axis(X, *, axis, last_mean, last_var, last_n,
     """
     _raise_error_wrong_axis(axis)
 
-    if not isinstance(X, (sp.csr_matrix, sp.csc_matrix)):
+    if isinstance(X, sp.csr_matrix):
+        if axis == 0:
+            return _incr_mean_var_axis0(X, last_mean=last_mean,
+                                        last_var=last_var, last_n=last_n)
+        else:
+            return _incr_mean_var_axis0(X.T, last_mean=last_mean,
+                                        last_var=last_var, last_n=last_n)
+    elif isinstance(X, sp.csc_matrix):
+        if axis == 0:
+            return _incr_mean_var_axis0(X, last_mean=last_mean,
+                                        last_var=last_var, last_n=last_n)
+        else:
+            return _incr_mean_var_axis0(X.T, last_mean=last_mean,
+                                        last_var=last_var, last_n=last_n)
+    else:
         _raise_typeerror(X)
-
-    if np.size(last_n) == 1:
-        last_n = np.full(last_mean.shape, last_n, dtype=last_mean.dtype)
-
-    if not (np.size(last_mean) == np.size(last_var) == np.size(last_n)):
-        raise ValueError(
-            "last_mean, last_var, last_n do not have the same shapes."
-        )
-
-    if axis == 1:
-        if np.size(last_mean) != X.shape[0]:
-            raise ValueError(
-                f"If axis=1, then last_mean, last_n, last_var should be of "
-                f"size n_samples {X.shape[0]} (Got {np.size(last_mean)})."
-            )
-    else:  # axis == 0
-        if np.size(last_mean) != X.shape[1]:
-            raise ValueError(
-                f"If axis=0, then last_mean, last_n, last_var should be of "
-                f"size n_features {X.shape[1]} (Got {np.size(last_mean)})."
-            )
-
-    X = X.T if axis == 1 else X
-
-    if weights is not None:
-        weights = _check_sample_weight(weights, X, dtype=X.dtype)
-
-    return _incr_mean_var_axis0(X, last_mean=last_mean,
-                                last_var=last_var, last_n=last_n,
-                                weights=weights)
 
 
 def inplace_column_scale(X, scale):
