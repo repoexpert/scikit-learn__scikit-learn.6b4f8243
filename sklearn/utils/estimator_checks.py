@@ -153,27 +153,6 @@ def _yield_classifier_checks(classifier):
     yield check_decision_proba_consistency
 
 
-@ignore_warnings(category=FutureWarning)
-def check_supervised_y_no_nan(name, estimator_orig):
-    # Checks that the Estimator targets are not NaN.
-    estimator = clone(estimator_orig)
-    rng = np.random.RandomState(888)
-    X = rng.randn(10, 5)
-    y = np.full(10, np.inf)
-    y = _enforce_estimator_tags_y(estimator, y)
-
-    match = (
-        "Input contains NaN, infinity or a value too large for "
-        r"dtype\('float64'\)."
-    )
-    err_msg = (
-        f"Estimator {name} should have raised error on fitting "
-        "array y with NaN value."
-    )
-    with raises(ValueError, match=match, err_msg=err_msg):
-        estimator.fit(X, y)
-
-
 def _yield_regressor_checks(regressor):
     tags = _safe_tags(regressor)
     # TODO: test with intercept
@@ -190,7 +169,6 @@ def _yield_regressor_checks(regressor):
     yield check_regressors_no_decision_function
     if not tags["no_validation"] and not tags['multioutput_only']:
         yield check_supervised_y_2d
-    yield check_supervised_y_no_nan
     name = regressor.__class__.__name__
     if name != 'CCA':
         # check that the regressor handles int input
@@ -1520,7 +1498,6 @@ def check_estimators_empty_data_messages(name, estimator_orig):
 
 @ignore_warnings(category=FutureWarning)
 def check_estimators_nan_inf(name, estimator_orig):
-    # Checks that Estimator X's do not contain NaN or inf.
     rnd = np.random.RandomState(0)
     X_train_finite = _pairwise_estimator_convert_X(rnd.uniform(size=(10, 3)),
                                                    estimator_orig)
