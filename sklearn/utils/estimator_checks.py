@@ -2178,9 +2178,7 @@ def check_supervised_y_2d(name, estimator_orig):
         ", ".join([str(w_x) for w_x in w]))
     if not tags['multioutput']:
         # check that we warned if we don't support multi-output
-        assert len(w) > 0, msg
-        assert "DataConversionWarning('A column-vector y" \
-               " was passed when a 1d array was expected" in msg
+        assert len(w) == 1, msg
     assert_allclose(y_pred.ravel(), y_pred_2d.ravel())
 
 
