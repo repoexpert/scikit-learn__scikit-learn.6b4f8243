@@ -165,16 +165,10 @@ def as_float_array(X, *, copy=True, force_all_finite=True):
         return check_array(X, accept_sparse=['csr', 'csc', 'coo'],
                            dtype=np.float64, copy=copy,
                            force_all_finite=force_all_finite, ensure_2d=False)
-    elif sp.issparse(X) and X.dtype in [np.float32, np.float64]:
+    elif X.dtype in [np.float32, np.float64]:
         return X.copy() if copy else X
-    elif X.dtype in [np.float32, np.float64]:  # is numpy array
-        return X.copy('F' if X.flags['F_CONTIGUOUS'] else 'C') if copy else X
     else:
-        if X.dtype.kind in 'uib' and X.dtype.itemsize <= 4:
-            return_dtype = np.float32
-        else:
-            return_dtype = np.float64
-        return X.astype(return_dtype)
+        return X.astype(np.float32 if X.dtype == np.int32 else np.float64)
 
 
 def _is_arraylike(x):
