@@ -24,7 +24,7 @@ from .class_weight import compute_class_weight, compute_sample_weight
 from . import _joblib
 from ..exceptions import DataConversionWarning
 from .deprecation import deprecated
-from .fixes import np_version, parse_version
+from .fixes import parse_version
 from ._estimator_html_repr import estimator_html_repr
 from .validation import (as_float_array,
                          assert_all_finite,
@@ -165,18 +165,6 @@ def axis0_safe_slice(X, mask, len_mask):
     if len_mask != 0:
         return X[safe_mask(X, mask), :]
     return np.zeros(shape=(0, X.shape[1]))
-
-
-def _array_indexing(array, key, key_dtype, axis):
-    """Index an array or scipy.sparse consistently across NumPy version."""
-    if np_version < parse_version('1.12') or issparse(array):
-        # FIXME: Remove the check for NumPy when using >= 1.12
-        # check if we have an boolean array-likes to make the proper indexing
-        if key_dtype == 'bool':
-            key = np.asarray(key)
-    if isinstance(key, tuple):
-        key = list(key)
-    return array[key] if axis == 0 else array[:, key]
 
 
 def _pandas_indexing(X, key, key_dtype, axis):
@@ -341,7 +329,7 @@ def _safe_indexing(X, indices, *, axis=0):
     if hasattr(X, "iloc"):
         return _pandas_indexing(X, indices, indices_dtype, axis=axis)
     elif hasattr(X, "shape"):
-        return _array_indexing(X, indices, indices_dtype, axis=axis)
+        return X[indices] if axis == 0 else X[:, indices]
     else:
         return _list_indexing(X, indices, indices_dtype)
 
@@ -362,7 +350,7 @@ def _get_column_indices(X, key):
     elif key_dtype in ('bool', 'int'):
         # Convert key into positive indexes
         try:
-            idx = _safe_indexing(np.arange(n_columns), key)
+            idx = np.arange(n_columns)[key]
         except IndexError as e:
             raise ValueError(
                 'all features must be in [0, {}] or [-{}, 0]'
