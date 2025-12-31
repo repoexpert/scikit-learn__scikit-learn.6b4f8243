@@ -116,10 +116,8 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
     transformers_ : list
         The collection of fitted transformers as tuples of
         (name, fitted_transformer, column). `fitted_transformer` can be an
-        estimator, 'drop', or 'passthrough'. In case there were no columns
-        selected, this will be the unfitted transformer.
-        If there are remaining columns, the final element is a tuple of the
-        form:
+        estimator, 'drop', or 'passthrough'. If there are remaining columns,
+        the final element is a tuple of the form:
         ('remainder', transformer, remaining_columns) corresponding to the
         ``remainder`` parameter. If there are remaining columns, then
         ``len(transformers_)==len(transformers)+1``, otherwise
@@ -269,8 +267,6 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
                     )
                 elif trans == 'drop':
                     continue
-                elif _is_empty_column_selection(column):
-                    continue
 
             yield (name, trans, column, get_weight(name))
 
@@ -393,8 +389,6 @@ class ColumnTransformer(TransformerMixin, _BaseComposition):
                 # so get next transformer, but save original string
                 next(fitted_transformers)
                 trans = 'passthrough'
-            elif _is_empty_column_selection(column):
-                trans = old
             else:
                 trans = next(fitted_transformers)
             transformers_.append((name, trans, column))
