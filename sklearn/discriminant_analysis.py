@@ -519,14 +519,7 @@ class LinearDiscriminantAnalysis(LinearClassifierMixin,
             _, y_t = np.unique(y, return_inverse=True)  # non-negative ints
             self.priors_ = np.bincount(y_t) / float(len(y))
         else:
-            self.priors_ = np.asarray(self.priors)
-
-        if (self.priors_ < 0).any():
-            raise ValueError("priors must be non-negative")
-        if not np.isclose(self.priors_.sum(), 1.0):
-            warnings.warn("The priors do not sum to 1. Renormalizing",
-                          UserWarning)
-            self.priors_ = self.priors_ / self.priors_.sum()
+            self.priors_ = self.priors
 
         # Maximum number of components no matter what n_components is
         # specified:
