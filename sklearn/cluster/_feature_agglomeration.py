@@ -20,6 +20,8 @@ class AgglomerationTransform(TransformerMixin):
     A class for feature agglomeration via the transform interface
     """
 
+    pooling_func = np.mean
+
     def transform(self, X):
         """
         Transform a new matrix using the built clustering
@@ -45,7 +47,7 @@ class AgglomerationTransform(TransformerMixin):
             nX = np.array([np.bincount(self.labels_, X[i, :]) / size
                           for i in range(n_samples)])
         else:
-            nX = [self.pooling_func(X[:, self.labels_ == l], axis=1)
+            nX = [pooling_func(X[:, self.labels_ == l], axis=1)
                   for l in np.unique(self.labels_)]
             nX = np.array(nX).T
         return nX
