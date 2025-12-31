@@ -798,11 +798,8 @@ class HashingVectorizer(TransformerMixin, _VectorizerMixin, BaseEstimator):
 
 
 def _document_frequency(X):
-    """Count the number of non-zero values for each feature in sparse X."""
-    if sp.isspmatrix_csr(X):
-        return np.bincount(X.indices, minlength=X.shape[1])
-    else:
-        return np.diff(X.indptr)
+    """Count the number of non-zero values for each feature in csc_matrix X."""
+    return np.diff(X.indptr)
 
 
 class CountVectorizer(_VectorizerMixin, BaseEstimator):
@@ -1039,21 +1036,20 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
         self.binary = binary
         self.dtype = dtype
 
-    def _sort_features(self, X, vocabulary):
+    def _sort_features(self, cscmatrix, vocabulary):
         """Sort features by name
 
         Returns a reordered matrix and modifies the vocabulary in place
         """
         sorted_features = sorted(vocabulary.items())
-        map_index = np.empty(len(sorted_features), dtype=X.indices.dtype)
+        map_index = np.empty(len(sorted_features), dtype=np.int32)
         for new_val, (term, old_val) in enumerate(sorted_features):
             vocabulary[term] = new_val
             map_index[old_val] = new_val
 
-        X.indices = map_index.take(X.indices, mode='clip')
-        return X
+        return cscmatrix[:, map_index]
 
-    def _limit_features(self, X, vocabulary, high=None, low=None,
+    def _limit_features(self, cscmatrix, vocabulary, high=None, low=None,
                         limit=None):
         """Remove too rare or too common features.
 
@@ -1064,17 +1060,17 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
         This does not prune samples with zero features.
         """
         if high is None and low is None and limit is None:
-            return X, set()
+            return cscmatrix, set()
 
         # Calculate a mask based on document frequencies
-        dfs = _document_frequency(X)
+        dfs = _document_frequency(cscmatrix)
         mask = np.ones(len(dfs), dtype=bool)
         if high is not None:
             mask &= dfs <= high
         if low is not None:
             mask &= dfs >= low
         if limit is not None and mask.sum() > limit:
-            tfs = np.asarray(X.sum(axis=0)).ravel()
+            tfs = np.asarray(cscmatrix.sum(axis=0)).ravel()
             mask_inds = (-tfs[mask]).argsort()[:limit]
             new_mask = np.zeros(len(dfs), dtype=bool)
             new_mask[np.where(mask)[0][mask_inds]] = True
@@ -1092,7 +1088,7 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
         if len(kept_indices) == 0:
             raise ValueError("After pruning, no terms remain. Try a lower"
                              " min_df or a higher max_df.")
-        return X[:, kept_indices], removed_terms
+        return cscmatrix[:, kept_indices], removed_terms
 
     def _count_vocab(self, raw_documents, fixed_vocab):
         """Create sparse feature matrix, and vocabulary where fixed_vocab=False
@@ -1202,6 +1198,7 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
 
         vocabulary, X = self._count_vocab(raw_documents,
                                           self.fixed_vocabulary_)
+        X = X.tocsc()
 
         if self.binary:
             X.data.fill(1)
@@ -1435,8 +1432,8 @@ class TfidfTransformer(TransformerMixin, BaseEstimator):
             A matrix of term/token counts.
         """
         X = check_array(X, accept_sparse=('csr', 'csc'))
-        if not sp.issparse(X):
-            X = sp.csr_matrix(X)
+        if not sp.isspmatrix_csc(X):
+            X = sp.csc_matrix(X)
         dtype = X.dtype if X.dtype in FLOAT_DTYPES else np.float64
 
         if self.use_idf:
