@@ -35,7 +35,6 @@ case.
 
 import array
 import numpy as np
-import warnings
 import scipy.sparse as sp
 import itertools
 
@@ -70,19 +69,8 @@ __all__ = [
 
 def _fit_binary(estimator, X, y, classes=None):
     """Fit a single binary estimator."""
-    unique_y = np.unique(y)
-    if len(unique_y) == 1:
-        if classes is not None:
-            if y[0] == -1:
-                c = 0
-            else:
-                c = y[0]
-            warnings.warn("Label %s is present in all training examples." %
-                          str(classes[c]))
-        estimator = _ConstantPredictor().fit(X, unique_y)
-    else:
-        estimator = clone(estimator)
-        estimator.fit(X, y)
+    estimator = clone(estimator)
+    estimator.fit(X, y)
     return estimator
 
 
@@ -110,29 +98,6 @@ def _check_estimator(estimator):
             not hasattr(estimator, "predict_proba")):
         raise ValueError("The base estimator should implement "
                          "decision_function or predict_proba!")
-
-
-class _ConstantPredictor(BaseEstimator):
-
-    def fit(self, X, y):
-        self.y_ = y
-        return self
-
-    def predict(self, X):
-        check_is_fitted(self)
-
-        return np.repeat(self.y_, X.shape[0])
-
-    def decision_function(self, X):
-        check_is_fitted(self)
-
-        return np.repeat(self.y_, X.shape[0])
-
-    def predict_proba(self, X):
-        check_is_fitted(self)
-
-        return np.repeat([np.hstack([1 - self.y_, self.y_])],
-                         X.shape[0], axis=0)
 
 
 class OneVsRestClassifier(MultiOutputMixin, ClassifierMixin,
