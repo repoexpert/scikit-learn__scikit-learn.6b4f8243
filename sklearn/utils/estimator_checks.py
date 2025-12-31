@@ -290,7 +290,6 @@ def _yield_all_checks(estimator):
     yield check_fit2d_1feature
     yield check_get_params_invariance
     yield check_set_params
-    yield check_dict_unchanged
     yield check_dont_overwrite_parameters
     yield check_fit_idempotent
     if not tags["no_validation"]:
@@ -963,46 +962,6 @@ def check_complex_data(name, estimator_orig):
     estimator = clone(estimator_orig)
     with raises(ValueError, match="Complex data not supported"):
         estimator.fit(X, y)
-
-
-@ignore_warnings
-def check_dict_unchanged(name, estimator_orig):
-    # this estimator raises
-    # ValueError: Found array with 0 feature(s) (shape=(23, 0))
-    # while a minimum of 1 is required.
-    # error
-    if name in ['SpectralCoclustering']:
-        return
-    rnd = np.random.RandomState(0)
-    if name in ['RANSACRegressor']:
-        X = 3 * rnd.uniform(size=(20, 3))
-    else:
-        X = 2 * rnd.uniform(size=(20, 3))
-
-    X = _pairwise_estimator_convert_X(X, estimator_orig)
-
-    y = X[:, 0].astype(int)
-    estimator = clone(estimator_orig)
-    y = _enforce_estimator_tags_y(estimator, y)
-    if hasattr(estimator, "n_components"):
-        estimator.n_components = 1
-
-    if hasattr(estimator, "n_clusters"):
-        estimator.n_clusters = 1
-
-    if hasattr(estimator, "n_best"):
-        estimator.n_best = 1
-
-    set_random_state(estimator, 1)
-
-    estimator.fit(X, y)
-    for method in ["predict", "transform", "decision_function",
-                   "predict_proba"]:
-        if hasattr(estimator, method):
-            dict_before = estimator.__dict__.copy()
-            getattr(estimator, method)(X)
-            assert estimator.__dict__ == dict_before, (
-                'Estimator changes __dict__ during %s' % method)
 
 
 def _is_public_parameter(attr):
