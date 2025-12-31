@@ -518,7 +518,7 @@ class DummyRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
 
             self.constant = check_array(self.constant,
                                         accept_sparse=['csr', 'csc', 'coo'],
-                                        ensure_2d=False, ensure_min_samples=0)
+                                        ensure_2d=False)
 
             if self.n_outputs_ != 1 and self.constant.shape[0] != y.shape[1]:
                 raise ValueError(

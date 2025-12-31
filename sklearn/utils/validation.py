@@ -195,21 +195,15 @@ def _num_samples(x):
         if hasattr(x, '__array__'):
             x = np.asarray(x)
         else:
-            raise TypeError(message)
+            raise TypeError("Expected sequence or array-like, got %r" % x)
 
-    if hasattr(x, 'shape') and x.shape is not None:
+    if hasattr(x, 'shape'):
         if len(x.shape) == 0:
             raise TypeError("Singleton array %r cannot be considered"
                             " a valid collection." % x)
-        # Check that shape is returning an integer or default to len
-        # Dask dataframes may not return numeric shape[0] value
-        if isinstance(x.shape[0], numbers.Integral):
-            return x.shape[0]
-
-    try:
+        return x.shape[0]
+    else:
         return len(x)
-    except TypeError as type_error:
-        raise TypeError(message) from type_error
 
 
 def check_memory(memory):
@@ -404,14 +398,11 @@ def _ensure_no_complex_data(array):
 @_deprecate_positional_args
 def check_array(array, accept_sparse=False, *, accept_large_sparse=True,
                 dtype="numeric", order=None, copy=False, force_all_finite=True,
-                ensure_2d=True, allow_nd=False, ensure_min_samples=1,
-                ensure_min_features=1, estimator=None):
+                ensure_2d=True, allow_nd=False, estimator=None):
 
     """Input validation on an array, list, sparse matrix or similar.
 
-    By default, the input is checked to be a non-empty 2D array containing
-    only finite values. If the dtype of the array is object, attempt
-    converting to float, raising on failure.
+    By default, the input is converted to an at least 2nd numpy array.
 
     Parameters
     ----------
@@ -469,17 +460,6 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True,
 
     allow_nd : bool, default=False
         Whether to allow array.ndim > 2.
-
-    ensure_min_samples : int, default=1
-        Make sure that the array has a minimum number of samples in its first
-        axis (rows for a 2D array). Setting to 0 disables this check.
-
-    ensure_min_features : int, default=1
-        Make sure that the 2D array has some minimum number of features
-        (columns). The default value of 1 rejects empty datasets.
-        This check is only enforced when the input data has effectively 2
-        dimensions or is originally 1D and ``ensure_2d`` is True. Setting to 0
-        disables this check.
 
     estimator : str or estimator instance, default=None
         If passed, include the name of the estimator in warning messages.
@@ -663,22 +643,6 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True,
             _assert_all_finite(array,
                                allow_nan=force_all_finite == 'allow-nan')
 
-    if ensure_min_samples > 0:
-        n_samples = _num_samples(array)
-        if n_samples < ensure_min_samples:
-            raise ValueError("Found array with %d sample(s) (shape=%s) while a"
-                             " minimum of %d is required%s."
-                             % (n_samples, array.shape, ensure_min_samples,
-                                context))
-
-    if ensure_min_features > 0 and array.ndim == 2:
-        n_features = array.shape[1]
-        if n_features < ensure_min_features:
-            raise ValueError("Found array with %d feature(s) (shape=%s) while"
-                             " a minimum of %d is required%s."
-                             % (n_features, array.shape, ensure_min_features,
-                                context))
-
     if copy and np.may_share_memory(array, array_orig):
         array = np.array(array, dtype=dtype, order=order)
 
@@ -708,8 +672,7 @@ def _check_large_sparse(X, accept_large_sparse=False):
 def check_X_y(X, y, accept_sparse=False, *, accept_large_sparse=True,
               dtype="numeric", order=None, copy=False, force_all_finite=True,
               ensure_2d=True, allow_nd=False, multi_output=False,
-              ensure_min_samples=1, ensure_min_features=1, y_numeric=False,
-              estimator=None):
+              y_numeric=False, estimator=None):
     """Input validation for standard estimators.
 
     Checks X and y for consistent length, enforces X to be 2D and y 1D. By
@@ -781,17 +744,6 @@ def check_X_y(X, y, accept_sparse=False, *, accept_large_sparse=True,
         validated as a vector. y cannot have np.nan or np.inf values if
         multi_output=True.
 
-    ensure_min_samples : int, default=1
-        Make sure that X has a minimum number of samples in its first
-        axis (rows for a 2D array).
-
-    ensure_min_features : int, default=1
-        Make sure that the 2D array has some minimum number of features
-        (columns). The default value of 1 rejects empty datasets.
-        This check is only enforced when X has effectively 2 dimensions or
-        is originally 1D and ``ensure_2d`` is True. Setting to 0 disables
-        this check.
-
     y_numeric : bool, default=False
         Whether to ensure that y has a numeric type. If dtype of y is object,
         it is converted to float64. Should only be used for regression
@@ -816,8 +768,6 @@ def check_X_y(X, y, accept_sparse=False, *, accept_large_sparse=True,
                     dtype=dtype, order=order, copy=copy,
                     force_all_finite=force_all_finite,
                     ensure_2d=ensure_2d, allow_nd=allow_nd,
-                    ensure_min_samples=ensure_min_samples,
-                    ensure_min_features=ensure_min_features,
                     estimator=estimator)
     if multi_output:
         y = check_array(y, accept_sparse='csr', force_all_finite=True,
@@ -885,8 +835,6 @@ def check_random_state(seed):
         return seed
     raise ValueError('%r cannot be used to seed a numpy.random.RandomState'
                      ' instance' % seed)
-
-
 def has_fit_parameter(estimator, parameter):
     """Checks whether the estimator's fit method supports the given parameter.
 
@@ -1038,7 +986,7 @@ def check_is_fitted(estimator, attributes=None, *, msg=None, all_or_any=all):
                  if v.endswith("_") and not v.startswith("__")]
 
     if not attrs:
-        raise NotFittedError(msg % {'name': type(estimator).__name__})
+        raise NotFittedError(msg % {'name' : type(estimator).__name__})
 
 
 def check_non_negative(X, whom):
