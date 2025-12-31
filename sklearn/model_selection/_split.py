@@ -762,19 +762,6 @@ class TimeSeriesSplit(_BaseKFold):
     max_train_size : int, default=None
         Maximum size for a single training set.
 
-    test_size : int, default=None
-        Used to limit the size of the test set. Defaults to
-        ``n_samples // (n_splits + 1)``, which is the maximum allowed value
-        with ``gap=0``.
-
-        .. versionadded:: 0.24
-
-    gap : int, default=0
-        Number of samples to exclude from the end of each train set before
-        the test set.
-
-        .. versionadded:: 0.24
-
     Examples
     --------
     >>> import numpy as np
@@ -783,7 +770,7 @@ class TimeSeriesSplit(_BaseKFold):
     >>> y = np.array([1, 2, 3, 4, 5, 6])
     >>> tscv = TimeSeriesSplit()
     >>> print(tscv)
-    TimeSeriesSplit(gap=0, max_train_size=None, n_splits=5, test_size=None)
+    TimeSeriesSplit(max_train_size=None, n_splits=5)
     >>> for train_index, test_index in tscv.split(X):
     ...     print("TRAIN:", train_index, "TEST:", test_index)
     ...     X_train, X_test = X[train_index], X[test_index]
@@ -793,45 +780,18 @@ class TimeSeriesSplit(_BaseKFold):
     TRAIN: [0 1 2] TEST: [3]
     TRAIN: [0 1 2 3] TEST: [4]
     TRAIN: [0 1 2 3 4] TEST: [5]
-    >>> # Fix test_size to 2 with 12 samples
-    >>> X = np.random.randn(12, 2)
-    >>> y = np.random.randint(0, 2, 12)
-    >>> tscv = TimeSeriesSplit(n_splits=3, test_size=2)
-    >>> for train_index, test_index in tscv.split(X):
-    ...    print("TRAIN:", train_index, "TEST:", test_index)
-    ...    X_train, X_test = X[train_index], X[test_index]
-    ...    y_train, y_test = y[train_index], y[test_index]
-    TRAIN: [0 1 2 3 4 5] TEST: [6 7]
-    TRAIN: [0 1 2 3 4 5 6 7] TEST: [8 9]
-    TRAIN: [0 1 2 3 4 5 6 7 8 9] TEST: [10 11]
-    >>> # Add in a 2 period gap
-    >>> tscv = TimeSeriesSplit(n_splits=3, test_size=2, gap=2)
-    >>> for train_index, test_index in tscv.split(X):
-    ...    print("TRAIN:", train_index, "TEST:", test_index)
-    ...    X_train, X_test = X[train_index], X[test_index]
-    ...    y_train, y_test = y[train_index], y[test_index]
-    TRAIN: [0 1 2 3] TEST: [6 7]
-    TRAIN: [0 1 2 3 4 5] TEST: [8 9]
-    TRAIN: [0 1 2 3 4 5 6 7] TEST: [10 11]
 
     Notes
     -----
     The training set has size ``i * n_samples // (n_splits + 1)
     + n_samples % (n_splits + 1)`` in the ``i`` th split,
-    with a test set of size ``n_samples//(n_splits + 1)`` by default,
+    with a test set of size ``n_samples//(n_splits + 1)``,
     where ``n_samples`` is the number of samples.
     """
     @_deprecate_positional_args
-    def __init__(self,
-                 n_splits=5,
-                 *,
-                 max_train_size=None,
-                 test_size=None,
-                 gap=0):
+    def __init__(self, n_splits=5, *, max_train_size=None):
         super().__init__(n_splits, shuffle=False, random_state=None)
         self.max_train_size = max_train_size
-        self.test_size = test_size
-        self.gap = gap
 
     def split(self, X, y=None, groups=None):
         """Generate indices to split data into training and test set.
@@ -860,31 +820,21 @@ class TimeSeriesSplit(_BaseKFold):
         n_samples = _num_samples(X)
         n_splits = self.n_splits
         n_folds = n_splits + 1
-        gap = self.gap
-        test_size = self.test_size if self.test_size is not None \
-            else n_samples // n_folds
-
-        # Make sure we have enough samples for the given split parameters
         if n_folds > n_samples:
             raise ValueError(
-                (f"Cannot have number of folds={n_folds} greater"
-                 f" than the number of samples={n_samples}."))
-        if n_samples - gap - (test_size * n_splits) <= 0:
-            raise ValueError(
-                (f"Too many splits={n_splits} for number of samples"
-                 f"={n_samples} with test_size={test_size} and gap={gap}."))
-
+                ("Cannot have number of folds ={0} greater"
+                 " than the number of samples: {1}.").format(n_folds,
+                                                             n_samples))
         indices = np.arange(n_samples)
-        test_starts = range(n_samples - n_splits * test_size,
+        test_size = (n_samples // n_folds)
+        test_starts = range(test_size + n_samples % n_folds,
                             n_samples, test_size)
-
         for test_start in test_starts:
-            train_end = test_start - gap
-            if self.max_train_size and self.max_train_size < train_end:
-                yield (indices[train_end - self.max_train_size:train_end],
+            if self.max_train_size and self.max_train_size < test_start:
+                yield (indices[test_start - self.max_train_size:test_start],
                        indices[test_start:test_start + test_size])
             else:
-                yield (indices[:train_end],
+                yield (indices[:test_start],
                        indices[test_start:test_start + test_size])
 
 
