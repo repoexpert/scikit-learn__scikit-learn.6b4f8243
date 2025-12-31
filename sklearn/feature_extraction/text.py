@@ -918,14 +918,6 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
         absolute counts.
         This parameter is ignored if vocabulary is not None.
 
-    min_df : float in range [0.0, 1.0] or int, default=1
-        When building the vocabulary ignore terms that have a document
-        frequency strictly lower than the given threshold. This value is also
-        called cut-off in the literature.
-        If float, the parameter represents a proportion of documents, integer
-        absolute counts.
-        This parameter is ignored if vocabulary is not None.
-
     max_features : int, default=None
         If not None, build a vocabulary that only consider the top
         max_features ordered by term frequency across the corpus.
@@ -1011,7 +1003,7 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
                  lowercase=True, preprocessor=None, tokenizer=None,
                  stop_words=None, token_pattern=r"(?u)\b\w\w+\b",
                  ngram_range=(1, 1), analyzer='word',
-                 max_df=1.0, min_df=1, max_features=None,
+                 max_df=1.0, max_features=None,
                  vocabulary=None, binary=False, dtype=np.int64):
         self.input = input
         self.encoding = encoding
@@ -1024,8 +1016,7 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
         self.token_pattern = token_pattern
         self.stop_words = stop_words
         self.max_df = max_df
-        self.min_df = min_df
-        if max_df < 0 or min_df < 0:
+        if max_df < 0:
             raise ValueError("negative value for max_df or min_df")
         self.max_features = max_features
         if max_features is not None:
@@ -1197,7 +1188,6 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
         self._validate_params()
         self._validate_vocabulary()
         max_df = self.max_df
-        min_df = self.min_df
         max_features = self.max_features
 
         vocabulary, X = self._count_vocab(raw_documents,
@@ -1211,17 +1201,11 @@ class CountVectorizer(_VectorizerMixin, BaseEstimator):
             max_doc_count = (max_df
                              if isinstance(max_df, numbers.Integral)
                              else max_df * n_doc)
-            min_doc_count = (min_df
-                             if isinstance(min_df, numbers.Integral)
-                             else min_df * n_doc)
-            if max_doc_count < min_doc_count:
-                raise ValueError(
-                    "max_df corresponds to < documents than min_df")
             if max_features is not None:
                 X = self._sort_features(X, vocabulary)
             X, self.stop_words_ = self._limit_features(X, vocabulary,
                                                        max_doc_count,
-                                                       min_doc_count,
+                                                       1,
                                                        max_features)
             if max_features is None:
                 X = self._sort_features(X, vocabulary)
@@ -1631,14 +1615,6 @@ class TfidfVectorizer(CountVectorizer):
         documents, integer absolute counts.
         This parameter is ignored if vocabulary is not None.
 
-    min_df : float or int, default=1
-        When building the vocabulary ignore terms that have a document
-        frequency strictly lower than the given threshold. This value is also
-        called cut-off in the literature.
-        If float in range of [0.0, 1.0], the parameter represents a proportion
-        of documents, integer absolute counts.
-        This parameter is ignored if vocabulary is not None.
-
     max_features : int, default=None
         If not None, build a vocabulary that only consider the top
         max_features ordered by term frequency across the corpus.
@@ -1733,7 +1709,7 @@ class TfidfVectorizer(CountVectorizer):
                  decode_error='strict', strip_accents=None, lowercase=True,
                  preprocessor=None, tokenizer=None, analyzer='word',
                  stop_words=None, token_pattern=r"(?u)\b\w\w+\b",
-                 ngram_range=(1, 1), max_df=1.0, min_df=1,
+                 ngram_range=(1, 1), max_df=1.0,
                  max_features=None, vocabulary=None, binary=False,
                  dtype=np.float64, norm='l2', use_idf=True, smooth_idf=True,
                  sublinear_tf=False):
@@ -1743,7 +1719,7 @@ class TfidfVectorizer(CountVectorizer):
             strip_accents=strip_accents, lowercase=lowercase,
             preprocessor=preprocessor, tokenizer=tokenizer, analyzer=analyzer,
             stop_words=stop_words, token_pattern=token_pattern,
-            ngram_range=ngram_range, max_df=max_df, min_df=min_df,
+            ngram_range=ngram_range, max_df=max_df,
             max_features=max_features, vocabulary=vocabulary, binary=binary,
             dtype=dtype)
 
